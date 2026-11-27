@@ -714,9 +714,21 @@ nnoremap <buffer> <Left> :N<cr>
 augroup markdown
 	autocmd!
 	autocmd Filetype markdown setlocal nospell spelllang=en_us
-	autocmd filetype markdown set conceallevel=2
+	autocmd filetype markdown set conceallevel=0
 	autocmd filetype markdown set cursorline
 augroup END
+
+let g:toggle_conceal = 0
+function! ToggleConceal()
+    if g:toggle_conceal
+        set conceallevel=0
+        let g:toggle_conceal=0
+    else
+        set conceallevel=2
+        let g:toggle_conceal=2
+    endif
+endfunction
+noremap <leader>tc :call ToggleConceal()<CR>
 
 " don't continue comments on o/O
 " r — insert comment leader after pressing Enter in insert mode
@@ -869,11 +881,6 @@ function! SetBackgroundLight()
     hi colorcolumn ctermbg=lightgrey
     call lightline#colorscheme()
 endfunction
-
-function! ToggleBackground()
-    if g:background_light == 0 | call SetBackgroundLight() | else | call SetBackgroundDark() | endif
-endfunction
-noremap <leader>tc :call ToggleBackground()<CR>
 
 if has('termguicolors')
 	set termguicolors
