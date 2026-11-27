@@ -338,8 +338,6 @@ alias sudosu="sudo -Es"
 alias t='tmux -2 new-session -A -s "moab"'
 alias td='tmux detach'
 alias ts='tmux source ~/.tmux.conf'
-alias uv="uv --native-tls"
-alias uvx="uvx --native-tls"
 alias cleanbash='env -i HOME=$HOME TERM=$TERM PATH=/usr/bin:/bin:/usr/sbin:/sbin bash '
 
 function anybar { echo -n $1 | nc -4u -w0 localhost ${2:-1738}; }
