@@ -335,7 +335,7 @@ alias sc='systemctl'
 alias scp='scp -p'
 alias ssh="TERM=xterm-256color ssh"
 alias sudosu="sudo -Es"
-alias t='tmux -2 new-session -A -s "moab"'
+t() { tmux -2 new-session -A -s " ${1:-moab}"; }
 alias td='tmux detach'
 alias ts='tmux source ~/.tmux.conf'
 alias cleanbash='env -i HOME=$HOME TERM=$TERM PATH=/usr/bin:/bin:/usr/sbin:/sbin bash '
@@ -356,7 +356,7 @@ function mx() {
 
 function jl()      { < $1 jq -C . | less $LESS }
 function gg()      { git commit -m "$*" }
-function httpie    { command http --pretty=all --verbose $@ | less -R; }
+#function httpie    { command http --pretty=all --verbose $@ | less -R; }
 function ht()      { (head $1 && echo "---" && tail $1) | less }
 function take()    { mkdir -p $1 && cd $1 }
 function cols()    { head -1 $1 | tr , \\n | cat -n | column }		# show CSV header
