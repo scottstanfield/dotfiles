@@ -365,6 +365,7 @@ function git3()    { git fetch upstream && git merge upstream/main && git push }
 
 # Automatically ls after you cd
 function chpwd() {
+    [[ -o interactive ]] || return
     emulate -L zsh
     ls -F
 }
