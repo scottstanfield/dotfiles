@@ -44,8 +44,8 @@ export VISUAL=vim
 export LANG="en_US.UTF-8"
 export LC_ALL=""
 export PAGER=less
-UNAME=$(uname)      # Darin, Linux
-ARCH=$(arch)        # arm64, i386, x86_64
+[[ $OSTYPE == darwin* ]] && UNAME=Darwin || UNAME=Linux  # avoids forking uname through $(uname) subshell
+ARCH=$CPUTYPE                                            # arm64, i386, x86_64; avoids forking arch
 
 #########
 # HISTORY
@@ -138,7 +138,7 @@ fi
 setopt nullglob
 
 if [[ $UNAME == "Darwin" ]]; then
-    local brewpath=$(brew --prefix)
+    local brewpath=$HOMEBREW_PREFIX  # already set above; avoids forking $(brew --prefix)
     gnu_bins=(
         /opt/homebrew/bin
         ${brewpath}/opt/coreutils/libexec/gnubin
@@ -172,8 +172,17 @@ path=(
 # Now, remove paths that don't exist https://stackoverflow.com/a/9352979
 path=($^path(N))
 
-# need mise path early on
-[[ -f ~/.local/bin/mise ]] && eval "$(~/.local/bin/mise activate zsh)"
+# need mise path early on. mise/shims is already on PATH above, so tool
+# resolution works even non-interactively; full activate (mise() function,
+# command_not_found hook, and the precmd/chpwd hooks that track per-directory
+# [env] vars like venv auto-create as you cd around) only matters
+# interactively, so skip its ~50ms hook-env cost on every non-interactive
+# invocation (every Claude Code tool call re-sources this file that way).
+# NOTE: --no-hook-env is NOT a lazy/deferred mode -- it strips out the
+# precmd/chpwd env-tracking entirely, which breaks [env] auto-activation.
+if [[ -o interactive ]] && [[ -f ~/.local/bin/mise ]]; then
+    eval "$(~/.local/bin/mise activate zsh)"
+fi
 
 ## :r! find /opt/homebrew/opt -type d -follow -name gnuman -print
 ## :r! fd gnuman /opt/homebrew/opt --type d --follow --max-depth 4
@@ -222,13 +231,6 @@ alias lla="ls -GF -la"
 # On macOS, installing GNU ls lands as "gls"
 # But on Linux, it's just "ls" and it responds to --version,
 # whereas BSD does not.
-
-if in_path gls; then
-    lspath=$(whence -p "gls")
-fi
-if [[ $(ls --version &>/dev/null) ]]; then
-    lspath=$(whence -p ls)
-fi
 
 ## GNU ls settings
 if in_path gls || ls --version &>/dev/null; then
