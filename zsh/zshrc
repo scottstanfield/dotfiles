@@ -484,10 +484,20 @@ setup_ssh_agent() {
 }
 
 # Run them in order.
-setup_plugins
-setup_fsh_theme
-setup_ssh_agent
-setup_completion
+# None of these matter for a tool that just wants to run one command and exit:
+# prompt theme and syntax highlighting need a rendered prompt, completion needs
+# a user typing and hitting TAB, and the ssh-agent lookup only helps later
+# interactive commands in the same shell. Skip them all non-interactively (same
+# [[ -o interactive ]] gate as chpwd above). This matters a lot for tools like
+# Claude Code: it re-sources a snapshot of this file's functions/aliases
+# non-interactively on every single command it runs, so each of these costs
+# (~10-15ms apiece) is otherwise paid on every tool call, not just once.
+if [[ -o interactive ]]; then
+    setup_plugins
+    setup_fsh_theme
+    setup_ssh_agent
+    setup_completion
+fi
 
 ################
 ## END OF ZINIT
@@ -522,8 +532,11 @@ export LDFLAGS="-L/opt/homebrew/opt/llvm/lib"
 export CPPFLAGS="-I/opt/homebrew/opt/llvm/include"
 export CFLAGS="-I/opt/homebrew/opt/llvm/include"
 
-(( $+commands[fzf] )) && source <(fzf --zsh)
-(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
+# fzf keybindings/completion and zoxide's cd hook are both interactive-only conveniences.
+if [[ -o interactive ]]; then
+    (( $+commands[fzf] )) && source <(fzf --zsh)
+    (( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
+fi
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 typeset -g POWERLEVEL9K_STATUS_ERROR=true
