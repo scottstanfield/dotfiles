@@ -121,16 +121,13 @@ typeset -gU path fpath manpath
 if [[ $UNAME == "Darwin" ]]; then
     export HOMEBREW_NO_AUTO_UPDATE=1
     export HOMEBREW_NO_INSTALL_CLEANUP=1
-    if [[ $ARCH == "arm64" ]]; then
-        export HOMEBREW_PREFIX="/opt/homebrew"
-        export HOMEBREW_REPOSITORY="/opt/homebrew"
-        export HOMEBREW_CELLAR="/opt/homebrew/Cellar"
-        eval "$(/usr/bin/env PATH_HELPER_ROOT="/opt/homebrew" /usr/libexec/path_helper -s)"
-        [ -z "${MANPATH-}" ] || export MANPATH=":${MANPATH#:}";
-        export INFOPATH="/opt/homebrew/share/info:${INFOPATH:-}";
-    elif [[ $ARCH == "i386" ]]; then
-        eval "$(/usr/local/bin/brew shellenv)"
-    fi
+
+    # .zprofile (login shells only) regenerates this from `brew shellenv` -
+    # a real binary, not hardcoded constants, driving HOMEBREW_PREFIX/CELLAR/
+    # REPOSITORY/PATH/MANPATH/INFOPATH - whenever brew itself is newer than
+    # the cache. Every shell just sources the cached result: no fork here.
+    brew_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/brew-shellenv.zsh"
+    [[ -s $brew_cache ]] && source "$brew_cache"
 fi
 
 
@@ -138,7 +135,7 @@ fi
 setopt nullglob
 
 if [[ $UNAME == "Darwin" ]]; then
-    local brewpath=$HOMEBREW_PREFIX  # already set above; avoids forking $(brew --prefix)
+    local brewpath=$HOMEBREW_PREFIX  # set by cached brew shellenv above; avoids forking $(brew --prefix)
     gnu_bins=(
         /opt/homebrew/bin
         ${brewpath}/opt/coreutils/libexec/gnubin
@@ -171,6 +168,9 @@ path=(
 
 # Now, remove paths that don't exist https://stackoverflow.com/a/9352979
 path=($^path(N))
+
+# good notes
+# https://nobe4.fr/posts/speeding-up-my-shell/
 
 # need mise path early on. mise/shims is already on PATH above, so tool
 # resolution works even non-interactively; full activate (mise() function,
