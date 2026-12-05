@@ -32,3 +32,26 @@ if [[ -x $mise_bin ]] && [[ ! -s $mise_cache || $mise_bin -nt $mise_cache ]]; th
 fi
 
 unset mise_bin mise_cache
+
+# Regenerate the cached fzf/zoxide init scripts. Both are static per binary
+# version (no $PWD or session-state dependency like mise's hook), so .zshrc
+# can just source the cache instead of forking the binary every shell.
+fzf_bin="$HOME/.local/share/mise/shims/fzf"
+fzf_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/fzf-init.zsh"
+
+if [[ -x $fzf_bin ]] && [[ ! -s $fzf_cache || $fzf_bin -nt $fzf_cache ]]; then
+    mkdir -p "${fzf_cache:h}"
+    "$fzf_bin" --zsh > "$fzf_cache"
+fi
+
+unset fzf_bin fzf_cache
+
+zoxide_bin="$HOME/.local/share/mise/shims/zoxide"
+zoxide_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zoxide-init.zsh"
+
+if [[ -x $zoxide_bin ]] && [[ ! -s $zoxide_cache || $zoxide_bin -nt $zoxide_cache ]]; then
+    mkdir -p "${zoxide_cache:h}"
+    "$zoxide_bin" init zsh > "$zoxide_cache"
+fi
+
+unset zoxide_bin zoxide_cache
