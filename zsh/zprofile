@@ -14,3 +14,21 @@ if [[ -x $brew_bin ]] && [[ ! -s $brew_cache || $brew_bin -nt $brew_cache ]]; th
 fi
 
 unset BREW_PREFIX brew_bin brew_cache
+
+# Regenerate the cached `mise activate zsh` hook/function definitions.
+# Unlike brew shellenv, this script's tail unconditionally calls
+# `_mise_hook --force` -- the ~60-70ms per-directory env resolution that
+# MUST run fresh every shell (it depends on $PWD, not just the mise
+# binary). So we cache only the static part (mise() function,
+# command_not_found_handler, add-zsh-hook registration for precmd/chpwd)
+# by stripping that trailing call before caching; .zshrc sources this
+# cache AND still invokes the real hook itself, interactively only.
+mise_bin="$HOME/.local/bin/mise"
+mise_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/mise-activate.zsh"
+
+if [[ -x $mise_bin ]] && [[ ! -s $mise_cache || $mise_bin -nt $mise_cache ]]; then
+    mkdir -p "${mise_cache:h}"
+    "$mise_bin" activate zsh | sed '/^_mise_hook --force$/d' > "$mise_cache"
+fi
+
+unset mise_bin mise_cache

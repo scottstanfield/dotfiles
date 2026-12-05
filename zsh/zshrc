@@ -176,12 +176,22 @@ path=($^path(N))
 # resolution works even non-interactively; full activate (mise() function,
 # command_not_found hook, and the precmd/chpwd hooks that track per-directory
 # [env] vars like venv auto-create as you cd around) only matters
-# interactively, so skip its ~50ms hook-env cost on every non-interactive
-# invocation (every Claude Code tool call re-sources this file that way).
+# interactively, so skip it entirely on every non-interactive invocation
+# (every Claude Code tool call re-sources this file that way).
 # NOTE: --no-hook-env is NOT a lazy/deferred mode -- it strips out the
 # precmd/chpwd env-tracking entirely, which breaks [env] auto-activation.
-if [[ -o interactive ]] && [[ -f ~/.local/bin/mise ]]; then
-    eval "$(~/.local/bin/mise activate zsh)"
+#
+# The hook/function definitions (mise() function, command_not_found hook,
+# add-zsh-hook registrations) are cached by .zprofile once per login shell --
+# that part is static per mise-version, costing ~22ms to regenerate via
+# `mise activate zsh`, so we don't pay it on every interactive shell. But
+# the actual env resolution (_mise_hook --force, ~60-70ms) depends on
+# $PWD, not the mise binary, so it must still run fresh every shell --
+# stripped out of the cache on purpose, invoked here instead.
+mise_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/mise-activate.zsh"
+if [[ -o interactive ]] && [[ -s $mise_cache ]]; then
+    source "$mise_cache"
+    _mise_hook --force
 fi
 
 ## :r! find /opt/homebrew/opt -type d -follow -name gnuman -print
