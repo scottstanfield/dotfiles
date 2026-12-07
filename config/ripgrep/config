@@ -1,0 +1,20 @@
+# ~/.config/ripgrep/config
+
+# Case-insensitive unless the pattern has an uppercase letter
+--smart-case
+
+# Search dotfiles (.github/, .env.example, ...) but never .git itself
+--hidden
+--glob=!.git/
+
+# Noise you rarely want
+--glob=!*.lock
+--glob=!*.min.js
+--glob=!*.map
+
+# Respect .gitignore even outside a git repo
+--no-require-git
+
+# Don't flood the terminal with minified or huge lines; show a preview instead
+--max-columns=200
+--max-columns-preview

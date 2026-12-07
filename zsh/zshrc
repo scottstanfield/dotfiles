@@ -340,7 +340,6 @@ alias path='echo $PATH | tr : "\n" | cat -n'
 alias pd='pushd'  # symmetry with cd
 alias r="R --no-save --no-restore-data --quiet"
 alias R="R --no-save --no-restore-data "
-alias rg="rg --pretty --smart-case --no-require-git -g '!*.lock' "
 alias rsp="rsync -avlhW --info=progress2,stats "
 alias sc='systemctl'
 alias scp='scp -p'
@@ -359,11 +358,6 @@ function mx() {
   mise exec "${tool}@latest" -- "$tool" "$@"
 }
 
-
-# function fif() {
-#   if [ ! "$#" -gt 0 ]; then echo "Need a string to search for!"; return 1; fi
-#   rg --color=never --files-with-matches --no-messages "$1" | fzf --preview "highlight -O ansi -l {} 2> /dev/null | rg --colors 'match:bg:yellow' --ignore-case --pretty --context 10 '$1' || rg --ignore-case --pretty --context 10 '$1' {}"
-# }
 
 function jl()      { < $1 jq -C . | less $LESS }
 function gg()      { git commit -m "$*" }
@@ -409,6 +403,63 @@ fi
 
 # Put your machine-specific settings here
 [[ -f $HOME/.zshrc.local ]] && source $HOME/.zshrc.local
+
+# ── ripgrep + fzf ───────────────────────────────────────────────
+# Defaults live in ~/.config/ripgrep/config (smart-case, globs, etc.)
+export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
+#
+#   rg   quick look; pages automatically when output is longer than a screen
+#   rgl  you know the pattern and want a specific line
+#   rgf  you want to see which files are involved
+#   rgi  exploring; the pattern isn't settled yet (live search)
+
+# rg: pretty output through the pager when writing to a terminal; plain when piped
+rg() {
+  if [ -t 1 ]; then
+    command rg --pretty "$@" | less -RFX
+    return ${pipestatus[1]}
+  else
+    command rg "$@"
+  fi
+}
+
+# rgl: ripgrep lines. Pick a match; Enter opens it in vim at that line.
+rgl1() {
+  [ $# -eq 0 ] && { echo "usage: rgl PATTERN [rg flags...]"; return 1; }
+  command rg --line-number --no-heading --color=always --no-messages "$@" \
+    | fzf --ansi --delimiter : \
+          --preview 'bat --color=always --highlight-line {2} {1}' \
+          --preview-window '+{2}-/2' \
+          --bind 'enter:become(vim {1} +{2})'
+}
+
+# rgl: ripgrep lines. Pick a match; Enter opens it in vim at that line.
+rgl2() {
+  [ $# -eq 0 ] && { echo "usage: rgl PATTERN [rg flags...]"; return 1; }
+  local args=${(j: :)${(q)@}}
+  command rg --line-number --no-heading --color=always --no-messages "$@" \
+    | fzf --ansi --delimiter : \
+          --preview "command rg --color=always --line-number --passthru $args {1}" \
+          --preview-window '+{2}-/2' \
+          --bind 'enter:become(vim {1} +{2})'
+}
+
+# rgf: ripgrep files. Pick a file; Enter opens it in vim.
+rgf() {
+  [ $# -eq 0 ] && { echo "usage: rgf PATTERN [rg flags...]"; return 1; }
+  local args=${(j: :)${(q)@}}
+  command rg --files-with-matches --no-messages "$@" \
+    | fzf --preview "command rg --pretty --context 10 $args {}" \
+          --bind 'enter:become(vim {})'
+}
+
+# rgi: interactive ripgrep. rg re-runs on every keystroke.
+rgi() {
+  fzf --ansi --disabled --query "${*:-}" --delimiter : \
+      --bind 'start,change:reload:command rg --line-number --no-heading --color=always --no-messages {q} || true' \
+      --preview 'bat --color=always --highlight-line {2} {1}' \
+      --preview-window '+{2}-/2'
+}
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 #   Zsh interactive setup (old zinit zdharma stuff)
