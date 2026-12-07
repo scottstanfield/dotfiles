@@ -334,7 +334,6 @@ alias h="history 0"
 alias ha="history 9999"
 alias hg="history 1 | grep -i"
 alias ips="ip -4 --color --brief a"
-alias logs="docker logs control -f"
 alias m="less"
 alias p="python3"
 alias path='echo $PATH | tr : "\n" | cat -n'
