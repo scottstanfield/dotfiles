@@ -182,3 +182,12 @@ match highlighting looks fine in both modes; nothing to configure here.
   (`github.com/scottstanfield/tritium`); if a color looks wrong across *all*
   consumers at once (not just one app), the fix belongs there, not in
   per-app overrides here.
+
+## Fixed
+
+- Markdown code spans/fenced blocks rendered in red (looked like an error).
+  `@markup.raw`/`@markup.raw.block` had no explicit highlight in
+  `tritium.lua`, so they fell through Neovim's builtin default link chain to
+  `@markup` → `Special` → `colors.red`. Fixed upstream in
+  `scottstanfield/tritium` (`emitters/nvim.py`, regenerated
+  `nvim/colors/tritium.lua`) rather than patched here, per the note above.
