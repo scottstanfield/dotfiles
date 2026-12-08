@@ -117,10 +117,8 @@ vmap ea <Plug>(EasyAlign)
 let g:easy_align_delimiters = { ';': {'pattern': ':'}, '>': {'pattern': '>'}, 'a': {'pattern': '<-'}, '<': {'pattern': '<-'}, ':': {'pattern': ':='}}
 au FileType markdown vmap <Leader><Bslash> :EasyAlign*<Bar><Enter>
 
-
 " Markdown / Editorconfig / misc
 Plug 'editorconfig/editorconfig-vim'
-" (Treesitter handles markdown highlighting well; your markdown options below still apply)
 
 " Code snapshots
 Plug 'segeljakt/vim-silicon'
@@ -131,11 +129,7 @@ Plug 'scottstanfield/hlterm'
 "Plug 'jalvesaq/hlterm'
 "Plug 'jalvesaq/colorout', { 'for': 'r' }   " unused ~12mo; was R-only ANSI color passthrough
 
-" Copilot (if you use it)
-" Plug 'github/copilot.vim'
-
 call plug#end()
-
 
 nnoremap <leader>ff :Telescope find_files<CR>
 nnoremap <leader>fg :Telescope live_grep<CR>
@@ -447,7 +441,6 @@ set breakindentopt=sbr
 " TABS AND SPACES
 """""""""""""""""
 set nosmartindent		" explicitly turn off. C-style doesn't work with R comments #
-"set smartindent	   " explicitly turn off. C-style doesn't work with R comments #
 set nowrap				" do not wrap lines please
 set tabstop=4
 set softtabstop=4
@@ -523,13 +516,6 @@ nnoremap <S-Tab> :tabn<CR>
 " nnoremap <Tab> :tabp<CR>
 " move easily b/w panes with TAB
 nnoremap <Tab> <C-w><C-w>
-
-" Open current Markdown (*.md) file in OS X "Marked" and force redraw
-" Unused at the moment
-" nnoremap <leader>m :silent !open -a "Marked 2.app" '%:p'<cr> :redraw!<cr>
-
-" Setup vim for C & Makefiles
-nnoremap <leader>m :write<CR> :silent make \| cwindow<CR>
 
 " Two quick jk exits insert mode (odd, I know)
 inoremap jk <Esc>l
@@ -762,7 +748,7 @@ augroup my_au
 
 	" place this after plugins have loaded
 	" Set textwidth like a boss http://blog.ezyang.com/2010/03/vim-textwidth/
-	au FileType text,markdown setlocal textwidth=90 colorcolumn=90
+	au FileType text,markdown setlocal textwidth=90
 	au FileType stylus,jade set tabstop=2|set softtabstop=2|set shiftwidth=2|set expandtab
 	"au FileType javascript set tabstop=4|set shiftwidth=4|set expandtab
 	au FileType javascript set tabstop=2|set shiftwidth=2|set expandtab
@@ -867,8 +853,6 @@ if $TERM_PROGRAM ==# 'Apple_Terminal'
   colorscheme desert
 endif
 
-" hi colorcolumn ctermbg=darkgrey
-
 " Hide the Magenta with ,/
 nnoremap <silent> <leader>/ :set hlsearch! hlsearch?<CR>
 
@@ -877,34 +861,16 @@ augroup RestoreCursorShapeOnExit
   autocmd VimLeave * set guicursor=a:block-blinkon0
 augroup END
 
-hi Cursor guibg=Orange
-hi Cursor guibg=NvimLightCyan
-hi Cursor guibg=Magenta
-"hi Cursor guifg=green guibg=NvimLightCyan
-hi Cursor guifg=green guibg=magenta
 hi Cursor guifg=green guibg=lightgreen
-hi Cursor2 guifg=red guibg=red
-
-" TODO: fix cursor for insert mode 
-"set guicursor=n-v-c:block-Cursor/lCursor-blinkon0,i-ci-ve:ver25-Cursor2/lCursor2,r-cr:hor20,o:hor50
 
 " Start with a clean definition
 set guicursor=
-
 set guicursor+=n-v-c:block          " Normal, Visual, and Command-line modes → block cursor
 set guicursor+=i-ci-ve:ver45        " Insert, CLI Insert, Visual-Exclusive → vertical bar (25% width)
 set guicursor+=r-cr:hor20           " Replace and CLI Replace → horizontal bar (20% height)
 set guicursor+=o:hor50              " Operator-pending → horizontal bar (50% height)
-
-" All modes → blink timing and highlight groups
-"   blinkwait700  → wait 700 ms before blinking starts
-"   blinkoff400   → cursor off 400 ms
-"   blinkon250    → cursor on 250 ms
-"   Cursor/lCursor → highlight groups for active/inactive cursor
-set guicursor+=a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor
-
-" Showmatch mode → block cursor, faster blink timing
-set guicursor+=sm:block-blinkwait175-blinkoff150-blinkon175
+set guicursor+=a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor  " All modes → blink timing (wait 700ms, off 400ms, on 250ms) + Cursor/lCursor highlight groups
+set guicursor+=sm:block-blinkwait175-blinkoff150-blinkon175         " Showmatch mode → block cursor, faster blink timing
 set showmatch
 
 " }}}
@@ -934,8 +900,6 @@ endtry
 " }}}
 
 let g:csv_default_delim=','
-
-set nospell
 
 highlight Whitespace guifg=Yellow ctermfg=Yellow gui=bold
 highlight NonText    guifg=Yellow   ctermfg=Yellow   gui=bold
