@@ -5,7 +5,7 @@
 
 
 font-size = 20
-theme = dracula
+theme = dark:Selenized Black, light:Selenized Light
 macos-non-native-fullscreen = true
 macos-window-shadow = true
 shell-integration-features = no-cursor,no-sudo,title
