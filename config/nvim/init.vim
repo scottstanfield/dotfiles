@@ -51,10 +51,13 @@ Plug 'andrewferrier/wrapping.nvim'
 " UI / Icons / Statusline
 Plug 'nvim-tree/nvim-web-devicons'           " replaces ryanoasis/vim-devicons
 Plug 'itchyny/lightline.vim'
-let g:lightline = {'colorscheme': 'dracula'}
+let g:lightline = {'colorscheme': 'tritium_black'}
 
-" Colorschemes
-Plug 'dracula/vim', {'as': 'dracula'}
+" Colorscheme: tritium (github.com/scottstanfield/tritium), a fork of
+" Selenized re-derived in OKLCH. Supplies both the colorscheme and the
+" lightline themes from one pinned clone; see config/nvim/init.vim's
+" COLORS section for how dark/light map to black/white.
+Plug 'scottstanfield/tritium', {'rtp': 'nvim'}
 
 " Editing QoL
 Plug 'tpope/vim-surround'
@@ -80,7 +83,6 @@ Plug 'lewis6991/gitsigns.nvim'      " I like this one
 " Terminal / tmux
 Plug 'kassio/neoterm'
 Plug 'tmux-plugins/vim-tmux'
-Plug 'edkolev/tmuxline.vim', {'on': ['Tmuxline', 'TmuxlineSimple', 'TmuxlineSnapshot'] }
 
 " TODO: switch to mini.pick
 " Fuzzy finder (pick Telescope OR FZF; here we keep Telescope)
@@ -203,14 +205,6 @@ if gitsigns then
   gitsigns.setup({
     current_line_blame = false,
     update_debounce = 100,
-  })
-end
-
--- indent-blankline
-local ibl = safe_require('ibl')
-if ibl then
-  ibl.setup({
-    exclude = { filetypes = { "help", "terminal", "trouble", "lazy", "mason", "NvimTree" } },
   })
 end
 
@@ -420,8 +414,6 @@ nnoremap vv ^vg_|
 
 " Vertical Split lighten color of vertical split and remove | bar
 " https://stackoverflow.com/questions/9001337/vim-split-bar-styling
-"highlight VertSplit ctermfg=bg
-" set fillchars+=vert:\
 set fillchars+=vert:║
 
 set hidden						" switch buffers w/o saving
@@ -575,14 +567,15 @@ set listchars=eol:¬,tab:▸\.,trail:▫,nbsp:_,extends:»,precedes:«
 " Toggle Line numbers on/off
 nmap <silent> <leader>tn :set invnumber<CR>
 
-" Toggle the visibility of the bar by changing the color (for screenshots)
+" Toggle the visibility of the bar by changing the color (for screenshots).
+" ctermfg alone is a no-op under termguicolors, so guifg is set alongside it.
 let g:toggle_split = 0
 function! ToggleSplit()
 	if g:toggle_split
-		highlight VertSplit ctermfg=grey
+		highlight VertSplit ctermfg=grey guifg=grey
 		let g:toggle_split=0
 	else
-		highlight VertSplit ctermfg=white
+		highlight VertSplit ctermfg=white guifg=white
 		let g:toggle_split=1
 	endif
 endfunction
@@ -659,7 +652,8 @@ endif
 
 " default to all folds open
 set foldlevel=99
-highlight folded ctermbg=7 ctermfg=4
+" Folded highlight comes from tritium's colorscheme (blue fg on bg_1),
+" background-aware and consistent across variants - no override needed.
 set foldmethod=marker
 " rlang
 " nnoremap <silent> <space> @=(foldlevel('.')?'za':"\<Space>")<CR>
@@ -853,52 +847,58 @@ nnoremap <silent> ]q :cnext<CR>
 " colorscheme stuff has to go afer plug
 " https://github.com/junegunn/vim-plug/wiki/faq#im-getting-cannot-find-color-scheme--does-vim-plug-support-color-schemes
 
-" Set solarized to dark or light depending on what
-" iterm profile the session was launched with.
-
-let g:background_light=0
-function! SetDefaultSolar()          " ,x toggles dark/light
-    if g:background_light == 0
-        call SolarDark()
-    elseif g:background_light == 1
-        call SolarLight()
+" Follow the terminal's own background: Ghostty reports it via OSC 11 and
+" Neovim >= 0.10 keeps 'background' in sync automatically (incl. live
+" updates when Ghostty flips with macOS light/dark mode). We just react to
+" that by swapping colorscheme, instead of hardcoding dark.
+"
+" tritium's own colorscheme (nvim/colors/tritium.lua in that repo) maps
+" &background dark->black, light->white to match this dotfiles' Ghostty
+" config (theme = dark:tritium-black,light:tritium-white) and bakes the
+" transparent background, magenta cursor and italic comments directly into
+" its highlight table -- so those three survive every :colorscheme call,
+" including this one firing on a background flip, with no separate
+" override step needed here. This function's only remaining job is
+" swapping which lightline theme is active to match.
+function! s:ApplyBackgroundColorscheme()
+    colorscheme tritium
+    if &background ==# 'light'
+        let g:lightline.colorscheme = 'tritium_white'
+    else
+        let g:lightline.colorscheme = 'tritium_black'
     endif
-    call lightline#colorscheme()
-endfunction
-
-function! SetBackgroundDark()
-    let g:background_light=0
-    colorscheme dracula
-    set background=dark
-    hi colorcolumn ctermbg=darkgrey
-    call lightline#colorscheme()
-endfunction
-
-function! SetBackgroundLight()
-    let g:background_light=1
-    set background=light
-    colorscheme alabaster
-    hi colorcolumn ctermbg=lightgrey
-    call lightline#colorscheme()
+    if exists('*lightline#init')
+        silent! call lightline#init()
+        silent! call lightline#colorscheme()
+    endif
 endfunction
 
 if has('termguicolors')
 	set termguicolors
 endif
 
-set background=dark
-try
-    colorscheme dracula
-catch
-    colorscheme slate
-endtry
-
 if $TERM_PROGRAM ==# 'Apple_Terminal'
+  " Apple_Terminal can't do OSC 11 / termguicolors, so skip tritium
+  " entirely rather than let the autocmd below re-apply and clobber this.
   set notermguicolors
   colorscheme desert
+else
+    try
+        call s:ApplyBackgroundColorscheme()
+    catch
+        colorscheme slate
+    endtry
+
+    augroup FollowTerminalBackground
+        autocmd!
+        autocmd OptionSet background call s:ApplyBackgroundColorscheme()
+    augroup END
 endif
 
-" hi colorcolumn ctermbg=darkgrey
+" Manual fallback: Ghostty reports light/dark live via DEC mode 2031, and
+" Neovim should pick that up on its own -- but if it ever doesn't, flip
+" 'background' by hand and the same autocmd above will recolor everything.
+nnoremap <silent> <leader>tb :let &background = (&background ==# 'dark' ? 'light' : 'dark')<CR>
 
 " Hide the Magenta with ,/
 nnoremap <silent> <leader>/ :set hlsearch! hlsearch?<CR>
@@ -907,17 +907,6 @@ augroup RestoreCursorShapeOnExit
   autocmd!
   autocmd VimLeave * set guicursor=a:block-blinkon0
 augroup END
-
-hi Cursor guibg=Orange
-hi Cursor guibg=NvimLightCyan
-hi Cursor guibg=Magenta
-"hi Cursor guifg=green guibg=NvimLightCyan
-hi Cursor guifg=green guibg=magenta
-hi Cursor guifg=green guibg=lightgreen
-hi Cursor2 guifg=red guibg=red
-
-" TODO: fix cursor for insert mode 
-"set guicursor=n-v-c:block-Cursor/lCursor-blinkon0,i-ci-ve:ver25-Cursor2/lCursor2,r-cr:hor20,o:hor50
 
 " Start with a clean definition
 set guicursor=
@@ -940,10 +929,9 @@ set showmatch
 
 " }}}
 
-highlight Comment cterm=italic gui=italic
-"highlight Comment guifg=#606060
-set t_ZH=[3m
-set t_ZR=[23m
+" Italic comments: tritium's colorscheme already sets this (and re-sets
+" it on every background flip); t_ZH/t_ZR are legacy Vim termcap options
+" that Neovim ignores entirely.
 
 " CAPSLOCK {{{
   " Insert and command-line mode Caps Lock.
@@ -958,7 +946,14 @@ try
 	" kill capslock when leaving insert mode
 	autocmd InsertLeave * set iminsert=0
 	let b:keymap_name="CAPS"
-	set statusline^=%k
+	" set statusline^=%k rendered this via the native statusline, but
+	" lightline overwrites it - this was a no-op. Surfaced as a lightline
+	" component instead (see g:lightline.component / active.left below).
+	function! LightlineKeymap()
+		return &iminsert ? get(b:, 'keymap_name', '') : ''
+	endfunction
+	let g:lightline.component = {'keymap': '%{LightlineKeymap()}'}
+	let g:lightline.active = {'left': [['mode', 'paste'], ['keymap', 'readonly', 'filename', 'modified']]}
 catch
 endtry
 
@@ -992,24 +987,52 @@ let g:csv_default_delim=','
 
 set nospell
 
-highlight Whitespace guifg=Yellow ctermfg=Yellow gui=bold
-highlight NonText    guifg=Yellow   ctermfg=Yellow   gui=bold
-highlight Tab        guifg=Yellow    ctermfg=Yellow
-highlight Trailing   guifg=Magenta ctermfg=Magenta
+" listchars markers (tab/trail/eol, see 'listchars' above) in bright
+" yellow so they stand out from tritium's default dim_0. Needs to survive
+" the colorscheme re-applying on a background flip, so it's reapplied by
+" the same autocmd that calls s:ApplyBackgroundColorscheme() rather than
+" set once here. "Tab" and "Trailing" below are not real Neovim highlight
+" groups (listchars only reads Whitespace/NonText) - dropped as no-ops.
+function! s:ApplyListcharsHighlight()
+    highlight Whitespace guifg=Yellow ctermfg=Yellow gui=bold cterm=bold
+    highlight NonText    guifg=Yellow ctermfg=Yellow gui=bold cterm=bold
+endfunction
+call s:ApplyListcharsHighlight()
+augroup ListcharsHighlight
+    autocmd!
+    autocmd ColorScheme tritium call s:ApplyListcharsHighlight()
+augroup END
 
 " helper to debug what is setting indent options
 command! ShowIndent verbose set et? ts? sw? sts? indentexpr?
 
 if has('nvim')
 lua << EOF
-  local set = vim.api.nvim_set_hl
-  set(0, "RainbowDelimiterRed",    { fg = "#b2faff" })
-  set(0, "RainbowDelimiterYellow", { fg = "#ff934f" })
-  set(0, "RainbowDelimiterBlue",   { fg = "#8be9fd" })
-  set(0, "RainbowDelimiterOrange", { fg = "#ffb86c" })
-  set(0, "RainbowDelimiterGreen",  { fg = "#69ff94" })
-  set(0, "RainbowDelimiterViolet", { fg = "#bd93f9" })
-  set(0, "RainbowDelimiterCyan",   { fg = "#8be9fd" })
+  -- Rainbow-delimiter colors sourced from tritium's own exported palette
+  -- (_G.tritium.colors, set by nvim/colors/tritium.lua in that repo) rather
+  -- than a hardcoded hex table, so these track whichever of the four
+  -- variants is actually on screen instead of only ever picking between
+  -- Selenized's plain dark/light. Fires on ColorScheme tritium, the same
+  -- event the rest of this file's color overrides key off, instead of a
+  -- separate OptionSet background handler racing against it.
+  local function apply_rainbow_delimiters()
+    local c = _G.tritium and _G.tritium.colors
+    if not c then return end
+    local set = vim.api.nvim_set_hl
+    set(0, "RainbowDelimiterRed",    { fg = c.red })
+    set(0, "RainbowDelimiterYellow", { fg = c.yellow })
+    set(0, "RainbowDelimiterBlue",   { fg = c.blue })
+    set(0, "RainbowDelimiterOrange", { fg = c.orange })
+    set(0, "RainbowDelimiterGreen",  { fg = c.green })
+    set(0, "RainbowDelimiterViolet", { fg = c.violet })
+    set(0, "RainbowDelimiterCyan",   { fg = c.cyan })
+  end
+
+  apply_rainbow_delimiters()
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    pattern = "tritium",
+    callback = apply_rainbow_delimiters,
+  })
 EOF
 endif
 

@@ -4,8 +4,12 @@
 # https://github.com/ghostty-org/ghostty/discussions/3527
 
 
+# tritium (github.com/scottstanfield/tritium): a fork of Selenized re-derived
+# in OKLCH, with a white variant added. Cloned and symlinked into
+# config/ghostty/themes/ by install.sh's tritium_setup() - not committed.
+
 font-size = 20
-theme = dracula
+theme = dark:tritium-black,light:tritium-white
 macos-non-native-fullscreen = true
 macos-window-shadow = true
 shell-integration-features = no-cursor,no-sudo,title

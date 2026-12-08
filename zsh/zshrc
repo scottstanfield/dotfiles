@@ -262,43 +262,31 @@ fi
 
 ## eza/exa settings for ls
 if in_path eza; then
-    ignorefiles=' --ignore-glob "Library|Music|Movies|Pictures|Public|Applications|Creative Cloud Files" '
-    ezaflags="--classify --color-scale --bytes --group-directories-first"
-    ezaflags+=${ignorefiles}
+    eza_common_flags="--classify=auto --color-scale --bytes --group-directories-first"
+    eza_ignore='--ignore-glob "Library|Music|Movies|Pictures|Public|Applications|Creative Cloud Files"'
 
-    function els() { eza --classify --color-scale --bytes --group-directories-first $@ }
-    alias ls="eza ${ezaflags} "$*" "
-    alias ll="eza ${ezaflags} -l "$*" "
-    alias ell="eza ${ezaflags} --long --git"
-    alias eld="eza ${ezaflags} --all --long --sort date"
-    alias elt="eza ${ezaflags} --all --long --sort date"
-    alias ele="eza ${ezaflags} --all --long --sort extension"
-    alias elss="eza ${ezaflags} --all --long --sort size"
+    eza_flags="${eza_ignore} ${eza_common_flags}"
 
-    export EZA_CONFIG_DIR=${XDG_CONFIG_HOME}/eza
+    alias ls="eza ${eza_flags} "
+    alias ll="eza ${eza_flags} --long --git"
+    alias lla="eza ${eza_flags} --long --git --all --git-repos"
 
-    export EZA_COLORS="\
-    di=3:\
-    da=34:\
-    gr=34:\
-    gu=37:\
-    gw=35:\
-    gx=36:\
-    sb=32:\
-    sn=32:\
-    tr=34:\
-    tw=35:\
-    tx=36:\
-    ue=36:\
-    ur=34:\
-    uu=36:\
-    uw=35:\
-    ux=36:\
-    "
+    # for special llX where X = sort by (d)ate, (t)ime, (s)ize
+    # otherwise the gradiant scale is too difficult to discern on my terminal
+    export EZA_MIN_LUMINANCE=60
+    eza_flags+=" --long --git --color-scale"
 
-    if [[ -d "$HOME/.config/eza" ]]; then
-        export EZA_CONFIG_DIR=$HOME/.config/eza
-    fi
+    alias lld="eza ${eza_flags} --sort=date"
+    alias llD="eza ${eza_flags} --sort=date --reverse"
+    alias llr="eza ${eza_flags} --sort=date --time-style=relative"
+    alias llR="eza ${eza_flags} --sort=date --time-style=relative --reverse"
+    alias llt="eza ${eza_flags} --sort=time"
+    alias llT="eza ${eza_flags} --sort=time --reverse"
+    alias lls="eza ${eza_flags} --sort=size"
+    alias llS="eza ${eza_flags} --sort=size --reverse"
+    alias lle="eza ${eza_flags} --sort=extension --reverse"
+    alias lll="ll --header"
+    alias llt="ls --tree"
 fi
 
 
@@ -407,6 +395,9 @@ fi
 # ── ripgrep + fzf ───────────────────────────────────────────────
 # Defaults live in ~/.config/ripgrep/config (smart-case, globs, etc.)
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
+
+# fzf: ANSI-16 only so it follows the terminal's theme (incl. light/dark switch)
+export FZF_DEFAULT_OPTS="--color=16,fg+:-1:bold,bg+:-1,gutter:-1,hl:5,hl+:5,pointer:5,prompt:4,marker:2,info:8,border:8"
 #
 #   rg   quick look; pages automatically when output is longer than a screen
 #   rgl  you know the pattern and want a specific line
@@ -592,7 +583,7 @@ function prompt_my_host_icon() {
     unset p
 }
 
-export BAT_THEME="gruvbox-dark"
+export BAT_THEME="ansi"
 
 # R language settings
 export R_LIBS="~/.R/libs"

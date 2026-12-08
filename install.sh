@@ -158,6 +158,31 @@ tmux_setup() {
     fi
 }
 
+# Clones/updates the tritium colorscheme (github.com/scottstanfield/tritium)
+# and symlinks its generated Ghostty theme files into
+# config/ghostty/themes/, so `theme = dark:tritium-black,light:tritium-white`
+# in config/ghostty/config resolves. Neovim/lightline get tritium via
+# vim-plug instead (see the Plug line in config/nvim/init.vim) since
+# vim-plug already does this clone-and-add-to-runtimepath job for every
+# other plugin.
+tritium_setup() {
+    section "tritium colorscheme"
+    local dir="$XDG_DATA_HOME/tritium"
+    if [[ -d "$dir/.git" ]]; then
+        println "Updating tritium..."
+        git -C "$dir" pull -q
+    else
+        println "Cloning tritium..."
+        rm -rf "$dir"
+        git clone -q https://github.com/scottstanfield/tritium "$dir"
+    fi
+    mkdir -p "$DOTFILES_DIR/config/ghostty/themes"
+    for f in "$dir"/ghostty/tritium-*; do
+        ln -sf "$f" "$DOTFILES_DIR/config/ghostty/themes/$(basename "$f")"
+        ok "linked config/ghostty/themes/$(basename "$f") -> $f"
+    done
+}
+
 brew_check_install() {
     local bin="$1" pkg="$2"
     if in_path "$bin"; then
@@ -205,11 +230,12 @@ zsh_setup() {
 }
 
 
-mise_setup   || warn "mise: install issues"
-tmux_setup   || warn "test_fail: failed"
-brew_setup   || warn "brew: install issues"
-neovim_setup || warn "neovim: install issues"
-zsh_setup    || warn "zsh: plugin setup issues"
+mise_setup    || warn "mise: install issues"
+tmux_setup    || warn "test_fail: failed"
+tritium_setup || warn "tritium: install issues"
+brew_setup    || warn "brew: install issues"
+neovim_setup  || warn "neovim: install issues"
+zsh_setup     || warn "zsh: plugin setup issues"
 
 
 section "Summary"

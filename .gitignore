@@ -1,1 +1,5 @@
 .DS_Store
+
+# Symlinked in by install.sh's tritium_setup() from the cloned tritium repo
+# (absolute paths under $XDG_DATA_HOME, so they're not portable to commit).
+config/ghostty/themes/tritium-*
