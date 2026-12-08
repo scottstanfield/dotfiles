@@ -190,6 +190,7 @@ neovim_setup() {
 
         nvim --headless +PlugInstall  +qa
         nvim --headless +TSUpdate +qa
+        nvim --headless -c "MasonInstall tinymist ruff bash-language-server" -c "qa"
     else
         warn "nvim not found; skipping neovim plugin install. Re-run ./install.sh after installing nvim."
     fi

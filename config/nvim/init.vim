@@ -7,8 +7,8 @@
 " zR • open all folds
 " zM • close all folds
 
-let mapleader = ","				" Our free key to prefix custom commands
-let localleader = "\\"
+let g:mapleader = ","				" Our free key to prefix custom commands
+let g:maplocalleader = "\\"
 let g:plug_shallow=1
 
 " PLUGINS {{{
@@ -22,10 +22,10 @@ endif
 
 call plug#begin(stdpath('data') . '/plugged')
 
-" LSP core + convenience installers
+" LSP: mason installs server binaries; nvim-lspconfig supplies the lsp/*.lua
+" recipes consumed by native vim.lsp.config()/vim.lsp.enable() (0.11+)
 Plug 'neovim/nvim-lspconfig'
 Plug 'williamboman/mason.nvim'
-Plug 'williamboman/mason-lspconfig.nvim'
 
 Plug 'spacedentist/resolve.nvim'
 
@@ -36,7 +36,7 @@ Plug 'nvim-lua/plenary.nvim'
 " need build-essential on Debian, Xcode CLT on macOS.
 "   - AST-based syntax highlighting (more accurate than regex on lua/python/yaml)
 "   - AST-aware smart indent
-"   - code text objects (vaf = around function, vac = around class)
+"   - code text objects (af/if = function, ac/ic = class; keymaps set below)
 "   - rainbow-delimiters reads the treesitter tree to color matching brackets
 Plug 'nvim-treesitter/nvim-treesitter', {'do': ':TSUpdate'}
 Plug 'nvim-treesitter/nvim-treesitter-textobjects', {'branch': 'main'}
@@ -90,11 +90,6 @@ Plug 'tpope/vim-markdown'
 Plug 'kshenoy/vim-signature'
 Plug 'nicwest/vim-camelsnek'
 
-" Plug 'lukas-reineke/indent-blankline.nvim'   " replaces yggdroot/indentLine
-" lua << EOF
-" require('ibl').setup{}
-" EOF
-
 Plug 'folke/trouble.nvim'
 
 " Git
@@ -102,9 +97,7 @@ Plug 'tpope/vim-fugitive'
 Plug 'lewis6991/gitsigns.nvim'      " I like this one
 
 " Terminal / tmux
-Plug 'kassio/neoterm'
 Plug 'tmux-plugins/vim-tmux'
-Plug 'edkolev/tmuxline.vim', {'on': ['Tmuxline', 'TmuxlineSimple', 'TmuxlineSnapshot'] }
 
 " TODO: switch to mini.pick
 " Fuzzy finder (pick Telescope OR FZF; here we keep Telescope)
@@ -136,7 +129,7 @@ Plug 'segeljakt/vim-silicon'
 Plug 'powerman/vim-plugin-AnsiEsc'
 Plug 'scottstanfield/hlterm'
 "Plug 'jalvesaq/hlterm'
-Plug 'jalvesaq/colorout', { 'for': 'r' }
+"Plug 'jalvesaq/colorout', { 'for': 'r' }   " unused ~12mo; was R-only ANSI color passthrough
 
 " Copilot (if you use it)
 " Plug 'github/copilot.vim'
@@ -190,30 +183,28 @@ if resolve then
     resolve.setup()
 end
 
--- Mason: install editor tooling
+-- Mason: installs LSP server binaries (:MasonInstall <name>). No
+-- mason-lspconfig — on 0.11+ native vim.lsp.config()/vim.lsp.enable() do the
+-- rest; nvim-lspconfig just supplies the per-server recipes it reads.
 local mason = safe_require('mason')
 if mason then
     mason.setup()
-
-    local mason_lspconfig = safe_require('mason-lspconfig')
-    if mason_lspconfig then
-        mason_lspconfig.setup({
-            ensure_installed = { "tinymist" },
-        })
-    end
-
-    -- NEW LSP CONFIG STYLE (nvim-lspconfig ≥ 0.11)
-    vim.lsp.config("tinymist", {
-    filetypes = { "typst" },
-    cmd_env = {
-        RUST_LOG = "warn",   -- or "error"
-    },
-    })
-
-    -- Enable the server
-    vim.lsp.enable("tinymist")
-
 end
+
+vim.lsp.config('tinymist', {
+    filetypes = { 'typst' },
+    cmd_env = { RUST_LOG = 'warn' },
+})
+
+vim.lsp.enable({ 'tinymist', 'ruff', 'bashls' })
+
+vim.api.nvim_create_autocmd('LspAttach', {
+    callback = function(args)
+        local opts = { buffer = args.buf, silent = true }
+        vim.keymap.set('n', 'grn', vim.lsp.buf.rename, opts)
+        vim.keymap.set('n', 'gra', vim.lsp.buf.code_action, opts)
+    end,
+})
 
 -- Telescope
 local telescope = safe_require('telescope')
@@ -227,14 +218,6 @@ if gitsigns then
   gitsigns.setup({
     current_line_blame = false,
     update_debounce = 100,
-  })
-end
-
--- indent-blankline
-local ibl = safe_require('ibl')
-if ibl then
-  ibl.setup({
-    exclude = { filetypes = { "help", "terminal", "trouble", "lazy", "mason", "NvimTree" } },
   })
 end
 
@@ -305,6 +288,12 @@ end
 local ts_textobjects = safe_require('nvim-treesitter-textobjects')
 if ts_textobjects then
   ts_textobjects.setup({})
+
+  local select = require('nvim-treesitter-textobjects.select')
+  vim.keymap.set({ 'x', 'o' }, 'af', function() select.select_textobject('@function.outer', 'textobjects') end)
+  vim.keymap.set({ 'x', 'o' }, 'if', function() select.select_textobject('@function.inner', 'textobjects') end)
+  vim.keymap.set({ 'x', 'o' }, 'ac', function() select.select_textobject('@class.outer', 'textobjects') end)
+  vim.keymap.set({ 'x', 'o' }, 'ic', function() select.select_textobject('@class.inner', 'textobjects') end)
 end
 EOF
 
@@ -317,50 +306,17 @@ nnoremap <leader>hs :Gitsigns stage_hunk<CR>
 nnoremap <leader>hr :Gitsigns reset_hunk<CR>
 nnoremap <leader>hp :Gitsigns preview_hunk<CR>
 
-function! CheckForR()
-    return executable('R')
-endfunction 
-
 " for neovim :checkhealth
 let g:loaded_perl_provider = 0
 let g:loaded_ruby_provider = 0
 
 
-" lua << EOF
-"     local lsp = require('lspconfig')
-"     lsp.pyright.setup({})
-"     lsp.clangd.setup({})
-"     lsp.r_language_server.setup({})
-" EOF
-
-
 noremap <leader>xx :Trouble diagnostics toggle<CR>
 
 
-" junegunn/goyo.vim 
+" junegunn/goyo.vim
 let g:goyo_width = 70
 nmap <leader>tg :silent Goyo<CR>
-
-" jalvesaq/Nvim-r {{{
-" rlang
-
-function! s:customRlangMappings()
-	noremap <silent> <Space> :call SendLineToR("stay")<CR><Esc><Home><Down>
-	vnoremap <silent> <Space> :call SendSelectionToR("silent", "stay")<cr>
-endfunction
-augroup nvimr
-    autocmd!
-    let R_tmpdir = '~$USER/R/tmp'               " TODO: consider removing this
-    let R_source_args = 'print.eval=F'
-    let R_nvimpager = 'no'
-	let R_args = ['--no-save', '--quiet']
-	let R_assign = 0
-	" let R_auto_start = 1
-    "autocmd filetype r call s:customRlangMappings()
-augroup END
-
-"autocmd VimLeave * if exists("g:SendCmdToR") && string(g:SendCmdToR) != "function('SendCmdToR_fake')" | call RQuit("nosave") | endif
-
 
 " }}} Plugin configuration
 
@@ -434,9 +390,7 @@ ab [theta] θ
 ab [Theta] Θ
 ab [sigma] σ
 ab [Sigma] Σ
-ab [epsilon] ε  
-ab [rho] ρ
-ab [pi] Π
+ab [epsilon] ε
 ab [blank] ␣
 ab [Delta] Δ
 ab [delta] δ
@@ -519,7 +473,6 @@ let loaded_matchparen=1			" Just use % instead of auto paren matching
 set colorcolumn=90				" vertical line at 80 cols
 set nostartofline				" Searches leave cursor on same column
 set ignorecase					" Case-insensitive searching.
-set lazyredraw					" No redraw during macro execution
 set number						" Show line numbers.
 set cursorline                  " Highlight the current line number
 set shortmess=atIF				" stifle the long interrupt prompts
@@ -760,6 +713,7 @@ augroup markdown
 	autocmd Filetype markdown setlocal nospell spelllang=en_us
 	autocmd filetype markdown set conceallevel=0
 	autocmd filetype markdown set cursorline
+	autocmd filetype markdown setlocal foldmethod=expr foldexpr=v:lua.vim.treesitter.foldexpr()
 augroup END
 
 let g:toggle_conceal = 0
@@ -978,30 +932,6 @@ catch
 endtry
 
 " }}}
-
-"function! UpdateCFlags()
-"	let l:pkg_config_files = system("pkg-config --cflags libczmq libzmq protobuf libprotobuf-c fmt CLI11")
-"	let g:ale_c_clang_options = l:pkg_config_files
-"	let g:ale_c_gcc_options = l:pkg_config_files
-"	let g:ale_cpp_cc_options = l:pkg_config_files
-"endfunction
-
-""autocmd FileType c call UpdateCFlags()
-
-"let g:ale_c_parse_makefile = 1
-"let g:ale_cpp_parse_makefile = 1
-"let g:ale_echo_msg_error_str = 'E'
-"let g:ale_echo_msg_format = '[%linter%] %s [%severity%]'
-"let g:ale_echo_msg_warning_str = 'W'
-"let g:ale_fixers = { 'javascript': ['eslint'] }
-"let g:ale_fix_on_save = 1
-""let g:ale_linters = {'c': ['gcc'], 'cpp': ['clang', 'g++'], 'javascript': ['eslint'] }
-"let g:ale_linters = {'c': ['gcc'], 'cpp': ['clang', 'g++'], 'python': ['flake8'], 'r': ['lintr'], 'javascript': ['eslint'] }
-"let g:ale_cpp_clang_options = '-std=c++20'
-"let g:ale_cpp_gcc_options = '-std=gnu++20'
-"let g:ale_python_flake8_options = '--max-line-length 88 --extend-ignore=E203'
-"let g:ale_sign_error = '>>'
-"let g:ale_sign_warning = '--'
 
 let g:csv_default_delim=','
 
