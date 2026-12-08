@@ -48,10 +48,34 @@ Plug 'HiPhish/rainbow-delimiters.nvim'       " uses treesitter
 " yow   toggle wrap mode
 Plug 'andrewferrier/wrapping.nvim'
 
+" Sticky scroll: pins the enclosing context (e.g. markdown headers) at the
+" top of the window as you scroll, like VS Code's Sticky Scroll
+Plug 'nvim-treesitter/nvim-treesitter-context'
+
 " UI / Icons / Statusline
 Plug 'nvim-tree/nvim-web-devicons'           " replaces ryanoasis/vim-devicons
 Plug 'itchyny/lightline.vim'
-let g:lightline = {'colorscheme': 'dracula'}
+let g:lightline = {
+      \ 'colorscheme': 'dracula',
+      \ 'active': {
+      \   'right': [ [ 'lineinfo' ], [ 'percent' ], [ 'fileformat', 'fileencoding', 'filetype', 'stickyscroll' ] ]
+      \ },
+      \ 'component_function': {
+      \   'stickyscroll': 'LightlineStickyScroll'
+      \ }
+      \ }
+
+" Shows "Sticky" in the statusline when sticky-scroll (treesitter-context) is
+" on, for markdown buffers only
+function! LightlineStickyScroll() abort
+  if &filetype !=# 'markdown'
+    return ''
+  endif
+  if !luaeval("pcall(require, 'treesitter-context')")
+    return ''
+  endif
+  return luaeval("require('treesitter-context').enabled()") ? 'Sticky' : ''
+endfunction
 
 " Colorschemes
 Plug 'dracula/vim', {'as': 'dracula'}
@@ -225,29 +249,62 @@ if wrapping then
     wrapping.setup()
 end
 
--- nvim-treesitter
-local ts = safe_require('nvim-treesitter.configs')
+-- Sticky scroll (VS Code-style): pins enclosing markdown headers at the top.
+-- Disabled globally; only turned on for markdown buffers.
+local treesitter_context = safe_require('treesitter-context')
+if treesitter_context then
+    treesitter_context.setup({
+        enable = false,
+        max_lines = 5,
+        min_window_height = 0,
+        line_numbers = true,
+        multiline_threshold = 1,
+        trim_scope = "outer",
+        mode = "topline",     -- tracks top of viewport, matching VS Code
+        separator = nil,
+    })
+
+    vim.api.nvim_create_autocmd('FileType', {
+        pattern = 'markdown',
+        callback = function()
+            require('treesitter-context').enable()
+            vim.keymap.set("n", "<leader>ts", "<cmd>TSContext toggle<CR><cmd>call lightline#update()<CR>",
+                { silent = true, buffer = true, desc = "Toggle sticky header" })
+        end,
+    })
+end
+
+-- nvim-treesitter (main branch, rewritten API: no more nvim-treesitter.configs)
+local ts = safe_require('nvim-treesitter')
 if ts then
-  local install = safe_require('nvim-treesitter.install')
-  if install then
-    install.prefer_git = true
-    install.compilers = { "cc", "gcc", "clang" }
-  end
-  ts.setup({
-    ensure_installed = {
-      "vim","lua","bash","python","c","cpp",
-      "json","yaml","regex"
-    },
-    sync_install = false,
-    auto_install = false,
-    highlight = { 
-        enable = true, 
-        disable = { "markdown" },
-        additional_vim_regex_highlighting = false 
-    },
-    indent = { enable = true },
-    textobjects = { select = { enable = true } },
+  local ts_parsers = {
+    "vim","lua","bash","python","c","cpp",
+    "json","yaml","regex","markdown","markdown_inline"
+  }
+  ts.install(ts_parsers)
+
+  -- highlight everything except markdown (same as before); folds + indent per filetype
+  local ts_no_highlight = { markdown = true }
+  vim.api.nvim_create_autocmd('FileType', {
+    pattern = ts_parsers,
+    callback = function(args)
+      if ts_no_highlight[args.match] then return end
+      vim.treesitter.start()
+    end,
   })
+  -- NOTE: not enabling treesitter folds here — this repo relies on
+  -- foldmethod=marker ({{{ }}}) for vim filetype files like this one.
+  vim.api.nvim_create_autocmd('FileType', {
+    pattern = ts_parsers,
+    callback = function()
+      vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+    end,
+  })
+end
+
+local ts_textobjects = safe_require('nvim-treesitter-textobjects')
+if ts_textobjects then
+  ts_textobjects.setup({})
 end
 EOF
 
@@ -282,7 +339,7 @@ noremap <leader>xx :Trouble diagnostics toggle<CR>
 
 " junegunn/goyo.vim 
 let g:goyo_width = 70
-nmap <leader>tm :silent Goyo<CR>
+nmap <leader>tg :silent Goyo<CR>
 
 " jalvesaq/Nvim-r {{{
 " rlang
@@ -575,19 +632,6 @@ set listchars=eol:¬,tab:▸\.,trail:▫,nbsp:_,extends:»,precedes:«
 " Toggle Line numbers on/off
 nmap <silent> <leader>tn :set invnumber<CR>
 
-" Toggle the visibility of the bar by changing the color (for screenshots)
-let g:toggle_split = 0
-function! ToggleSplit()
-	if g:toggle_split
-		highlight VertSplit ctermfg=grey
-		let g:toggle_split=0
-	else
-		highlight VertSplit ctermfg=white
-		let g:toggle_split=1
-	endif
-endfunction
-noremap <leader>ts :call ToggleSplit()<CR>
-
 " Highlight current line and column
 nnoremap <leader>c :set cursorcolumn!<CR>
 nnoremap <leader>l :set cursorline!<CR>
@@ -852,35 +896,6 @@ nnoremap <silent> ]q :cnext<CR>
 
 " colorscheme stuff has to go afer plug
 " https://github.com/junegunn/vim-plug/wiki/faq#im-getting-cannot-find-color-scheme--does-vim-plug-support-color-schemes
-
-" Set solarized to dark or light depending on what
-" iterm profile the session was launched with.
-
-let g:background_light=0
-function! SetDefaultSolar()          " ,x toggles dark/light
-    if g:background_light == 0
-        call SolarDark()
-    elseif g:background_light == 1
-        call SolarLight()
-    endif
-    call lightline#colorscheme()
-endfunction
-
-function! SetBackgroundDark()
-    let g:background_light=0
-    colorscheme dracula
-    set background=dark
-    hi colorcolumn ctermbg=darkgrey
-    call lightline#colorscheme()
-endfunction
-
-function! SetBackgroundLight()
-    let g:background_light=1
-    set background=light
-    colorscheme alabaster
-    hi colorcolumn ctermbg=lightgrey
-    call lightline#colorscheme()
-endfunction
 
 if has('termguicolors')
 	set termguicolors
