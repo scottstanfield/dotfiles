@@ -541,11 +541,14 @@ setup_fsh_theme() {
 
 # 4. ssh-agent: reuse running agent or start a new one.
 setup_ssh_agent() {
-    if [[ -n $SSH_AUTH_SOCK ]] && ssh-add -l &>/dev/null; then
-        return  # already have a working agent
+    # Existing agent (local or forwarded) reachable? Keep it.
+    if [[ -n $SSH_AUTH_SOCK ]]; then
+        ssh-add -l &>/dev/null
+        (( $? != 2 )) && return
     fi
     [[ -f $HOME/.ssh-agent-env ]] && source $HOME/.ssh-agent-env >/dev/null
-    if ! ssh-add -l &>/dev/null; then
+    ssh-add -l &>/dev/null
+    if (( $? == 2 )); then
         ssh-agent > $HOME/.ssh-agent-env
         chmod 600 $HOME/.ssh-agent-env
         source $HOME/.ssh-agent-env >/dev/null
