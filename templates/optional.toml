@@ -35,7 +35,10 @@ dust      = "latest" # du, better
 tlrc      = "latest" # tldr client (Rust impl)
 glow      = "latest" # markdown viewer
 lazygit   = "latest" # TUI for git
-doggo     = "latest" # dig alternative in go
+
+# dig alterntive, was called "dog", but abandoned, now the community has picked 
+# it up but named it doge. This just names it back to dog
+"github:Dj-Codeman/dog_community" = { version = "latest", rename_exe = "dog" }
 
 # ---- macOS only ----
 lima = { version = "latest", os = ["macos"] }
