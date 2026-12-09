@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Undo what istow.sh creates, for testing a fresh install.
+# Undo what install.sh creates, for testing a fresh install.
 # Leaves ~/.zshrc.local and ~/.gitconfig.local alone (machine-local).
 
 set -Eeuo pipefail
@@ -54,9 +54,15 @@ section "Removing zsh plugins"
 rm -rf ~/.local/share/zinit
 rm -rf "$XDG_DATA_HOME/zsh"
 
-section "Removing mise extras"
-dst="$XDG_CONFIG_HOME/mise/conf.d/extras.toml"
+section "Removing mise optional pack"
+dst="$XDG_CONFIG_HOME/mise/conf.d/optional.toml"
 rm -f $dst
+
+section "Removing stale pre-rename mise links"
+for old in baseline.toml extras.toml; do
+    old_dst="$XDG_CONFIG_HOME/mise/conf.d/$old"
+    [[ -L $old_dst ]] && rm "$old_dst" && ok "  removed $old_dst"
+done
 
 # Print the subset of the given casks that brew currently has installed.
 installed_casks() {

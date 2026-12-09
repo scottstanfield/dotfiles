@@ -1,0 +1,35 @@
+# Essential mise tools — installed on every machine by install.sh.
+# Symlinked to ~/.config/mise/conf.d/essential.toml so that mise's own
+# ~/.config/mise/config.toml stays a real, untracked scratchpad for
+# `mise use -g <tool>` experiments. Promote keepers from config.toml into
+# this file (or into templates/optional.toml for the opt-in pack).
+#
+# All pinned to "latest", bounded by a 7-day release cooldown below —
+# new releases need a week in the wild before mise will install them.
+
+[tools]
+bat = "latest"
+bun = "latest"
+delta = "latest"
+difftastic = "latest"
+duf = "latest"
+dust = "latest"
+eza = "latest"
+fd = "latest"
+fzf = "latest"
+"github:zyedidia/micro" = "latest"
+glow = "latest"
+jq = "latest"
+lazygit = "latest"
+rg = "latest"
+tmux = "latest"
+tree-sitter = "latest"
+uv = "latest"
+yq = "latest"
+zoxide = "latest"
+
+[settings]
+minimum_release_age = "7d"
+
+[settings.pipx]
+uvx = true

@@ -82,11 +82,11 @@ if command -v mise >/dev/null 2>&1; then
 else
     fail "mise not on PATH"
 fi
-check_link "$XDG_CONFIG_HOME/mise/conf.d/baseline.toml" "templates/mise-baseline.toml"
-if [[ -L "$XDG_CONFIG_HOME/mise/conf.d/extras.toml" ]]; then
-    check_link "$XDG_CONFIG_HOME/mise/conf.d/extras.toml" "templates/extras.toml"
+check_link "$XDG_CONFIG_HOME/mise/conf.d/essential.toml" "templates/essential.toml"
+if [[ -L "$XDG_CONFIG_HOME/mise/conf.d/optional.toml" ]]; then
+    check_link "$XDG_CONFIG_HOME/mise/conf.d/optional.toml" "templates/optional.toml"
 else
-    note "extras.toml not linked (run ./extras.sh to enable the dev pack)"
+    note "optional.toml not linked (run ./optional.sh to enable the dev pack)"
 fi
 if [[ -L "$XDG_CONFIG_HOME/mise/config.toml" ]]; then
     fail "~/.config/mise/config.toml is a symlink — should be a real file (mise use -g writes here)"
@@ -96,10 +96,25 @@ else
     note "config.toml absent — no experiments yet, fine"
 fi
 
-section "Baseline tools on PATH"
-for bin in bat delta difft duf eza fd fzf glow jq lazygit nvim rg tmux uv yq; do
-    check_bin "$bin"
-done
+# tool_to_bin <tool> - map an essential.toml tool name to its binary name,
+# for the handful of tools whose binary doesn't match (e.g. difftastic -> difft).
+tool_to_bin() {
+    case "$1" in
+        difftastic)            printf 'difft\n' ;;
+        github:zyedidia/micro) printf 'micro\n' ;;
+        *)                      printf '%s\n' "$1" ;;
+    esac
+}
+
+section "Essential tools on PATH"
+check_bin nvim
+if command -v mise >/dev/null 2>&1 && command -v yq >/dev/null 2>&1; then
+    while IFS= read -r tool; do
+        check_bin "$(tool_to_bin "$tool")"
+    done < <(yq -p toml -o tsv '.tools | keys | .[]' "$DOTFILES_DIR/templates/essential.toml")
+else
+    warn "mise/yq not on PATH; skipping essential tool check"
+fi
 
 if [[ "$(uname)" == "Darwin" ]]; then
     section "GNU core utils installed on Mac OS"
@@ -114,7 +129,7 @@ if [[ -d $nvim_plugged ]]; then
     count=$(find "$nvim_plugged" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')
     ok "nvim plugins ($count installed at $nvim_plugged)"
 else
-    warn "nvim plugins not installed (re-run ./istow.sh once nvim is on PATH)"
+    warn "nvim plugins not installed (re-run ./install.sh once nvim is on PATH)"
 fi
 
 section "Summary"

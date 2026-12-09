@@ -18,7 +18,7 @@ chsh -s $(which zsh)
 dotfiles/os/macos-cli.sh   # or sudo os/debian.sh or os/raspbian.sh
 dotfiles/install.sh        # symlinks configs, bootstraps mise, installs plugins
 dotfiles/os/macos-apps.sh  # optional: GUI apps + fonts via brew-cask (macOS only)
-dotfiles/extras.sh         # optional: languages + dev extras via mise
+dotfiles/optional.sh       # optional: languages + dev extras via mise
 ```
 
 ## Then if you want my changes:
@@ -44,7 +44,7 @@ Claude. So far, so good. I did this during a big shift to `mise` my new favorite
 isolating dependencies. I'm keeping the claude notes around as a hint to what happened.
 
 **1. Files that tools mutate can't be tracked symlinks.**
-`mise use -g lnav` writes to `~/.config/mise/config.toml`. If that path is a symlink into the repo, every experiment dirties git. So the tracked mise baseline lives in `conf.d/baseline.toml` (symlinked, read-only from mise's POV), and `config.toml` stays a real untracked file mise owns. Same lesson applies to anything else that edits its own config — separate what you track (the opinionated slice) from what the tool owns (the mutable slice).
+`mise use -g lnav` writes to `~/.config/mise/config.toml`. If that path is a symlink into the repo, every experiment dirties git. So the tracked mise baseline lives in `conf.d/essential.toml` (symlinked, read-only from mise's POV), and `config.toml` stays a real untracked file mise owns. Same lesson applies to anything else that edits its own config — separate what you track (the opinionated slice) from what the tool owns (the mutable slice).
 
 > **The broader pattern: overlay filesystems.** This is structurally identical to Linux `overlayfs` or Docker image layers — a read-only lower layer (tracked baseline), an optional read-only middle layer (tracked extras pack), and a writable upper layer (mise's own `config.toml`). Reads merge top-down with a defined precedence; writes only touch the top. The failure mode we kept hitting — tracked symlinks being modified by tools — is the overlay equivalent of accidentally routing the upperdir through the lowerdir: the isolation collapses and mutations bleed into the layer that's supposed to be read-only. Same pattern shows up in the CSS cascade, JavaScript's prototype chain, Python's MRO, ZFS/Btrfs copy-on-write, and Kubernetes kustomize overlays. Whenever you see "multiple sources merged by precedence, writes land in one designated place," it's the same shape.
 
@@ -58,7 +58,7 @@ Configs go under `$XDG_CONFIG_HOME`, data under `$XDG_DATA_HOME`, cache under `$
 `./install.sh` can be re-run any number of times. Each downstream step (tpm, nvim plugins, mise tools) checks for its dependency on `PATH` and skips with a re-run hint if it's not there yet. No "fresh install" vs "update" modes, no destructive setup that only works once. You can interrupt and resume without tearing things down.
 
 **5. When a dependency's surface area exceeds the need, replace it with code.**
-This repo used GNU stow, but only ever the link + `--dotfiles` rename subset. That became ~15 lines of bash (`mylink` in `istow.sh`) and one fewer thing to `brew install` on a fresh mac. Same reasoning inlined the old `os/mise.sh` bootstrap into `istow.sh`. Code you control beats a dep you pin the version of.
+This repo used GNU stow, but only ever the link + `--dotfiles` rename subset. That became ~15 lines of bash (`mylink` in `install.sh`) and one fewer thing to `brew install` on a fresh mac. Same reasoning inlined the old `os/mise.sh` bootstrap into `install.sh`. Code you control beats a dep you pin the version of.
 
 
 # CLAUDE.md
@@ -90,7 +90,7 @@ Two steps, run from a fresh clone of `~/dotfiles`:
      `os/macos-apps.sh` installs GUI apps + fonts via brew-cask (run only if you want the
      full desktop setup).
 2. `./install.sh` — symlinks packages and config files
-3. *(optional)* `./extras.sh` — symlinks `templates/extras.toml` into
+3. *(optional)* `./optional.sh` — symlinks `templates/optional.toml` into
 `~/.config/mise/conf.d/` and runs `mise up` to install the dev/data pack. All-or-nothing;
 skip on minimal boxes.
 
@@ -130,23 +130,23 @@ Mise tools are split across three layers by mutability:
 
 | Layer | File | Tracked | Managed by | |-------|------|---------|-----------| |
 Experiment | `~/.config/mise/config.toml` | No — real file | `mise use -g <tool>` writes
-here | | Baseline | `~/.config/mise/conf.d/baseline.toml` | Yes | `install.sh` symlinks
-`templates/mise-baseline.toml` | | Extras (opt-in) | `~/.config/mise/conf.d/extras.toml` |
-Yes | `extras.sh` symlinks `templates/extras.toml` |
+here | | Essential | `~/.config/mise/conf.d/essential.toml` | Yes | `install.sh` symlinks
+`templates/essential.toml` | | Optional (opt-in) | `~/.config/mise/conf.d/optional.toml` |
+Yes | `optional.sh` symlinks `templates/optional.toml` |
 
 Mise merges all three at read time. Write commands (`mise use -g ...`) only touch
 `config.toml`, which isn't tracked — so experimenting with new tools doesn't dirty the
 repo. When a tool earns its keep, promote it by hand: add to
-`templates/mise-baseline.toml` or `templates/extras.toml`, then delete the redundant entry
+`templates/essential.toml` or `templates/optional.toml`, then delete the redundant entry
 from `~/.config/mise/config.toml`.
 
-**Extras are all-or-nothing.** Run `./extras.sh` on dev machines (languages, data tools,
-hyperfine, etc.); skip on minimal boxes. To disable after enabling: `rm
-~/.config/mise/conf.d/extras.toml` (re-running `extras.sh` re-links it).
+**Optional pack is all-or-nothing.** Run `./optional.sh` on dev machines (languages, data
+tools, hyperfine, etc.); skip on minimal boxes. To disable after enabling: `rm
+~/.config/mise/conf.d/optional.toml` (re-running `optional.sh` re-links it).
 
 **No `config/mise/` directory.** Earlier iterations put mise config inside the stowed
 tree, but any `mise use -g` through the symlink leaked into the repo. Templates live
-outside `config/` specifically so `install.sh` and `extras.sh` can manage conf.d/ symlinks
+outside `config/` specifically so `install.sh` and `optional.sh` can manage conf.d/ symlinks
 explicitly.
 
 **OS-specific tools** use a per-entry filter rather than separate files:

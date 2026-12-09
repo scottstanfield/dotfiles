@@ -106,11 +106,11 @@ section "Ensuring ~/.ssh directory permission"
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 
 ##
-## Bootstrap mise (if missing) and install baseline tools.
+## Bootstrap mise (if missing) and install essential tools.
 ## Running this first so the downstream tpm and nvim-plugin steps can find
 ## mise-managed tmux/nvim on PATH.
 ##
-## Baseline tools are tracked in templates/mise-baseline.toml and symlinked
+## Essential tools are tracked in templates/essential.toml and symlinked
 ## into ~/.config/mise/conf.d/ so mise's own ~/.config/mise/config.toml
 ## stays a real, untracked file that `mise use -g <tool>` can mutate freely
 ## without dirtying this repo.
@@ -128,16 +128,28 @@ mise_setup() {
     export PATH="$HOME/.local/bin:$XDG_DATA_HOME/mise/shims:$PATH"
 
     mkdir -p "$XDG_CONFIG_HOME/mise/conf.d"
-    baseline_src="$DOTFILES_DIR/templates/mise-baseline.toml"
-    baseline_dst="$XDG_CONFIG_HOME/mise/conf.d/baseline.toml"
-    if [[ -L $baseline_dst ]]; then
-        rm "$baseline_dst"
+
+    # Clean up symlinks from the pre-rename layout (baseline.toml/extras.toml
+    # -> templates/mise-baseline.toml / templates/extras.toml). Only remove
+    # them if they're still symlinks, never a real file someone added.
+    for old in baseline.toml extras.toml; do
+        old_dst="$XDG_CONFIG_HOME/mise/conf.d/$old"
+        if [[ -L $old_dst ]]; then
+            rm "$old_dst"
+            ok "removed stale link $old_dst"
+        fi
+    done
+
+    essential_src="$DOTFILES_DIR/templates/essential.toml"
+    essential_dst="$XDG_CONFIG_HOME/mise/conf.d/essential.toml"
+    if [[ -L $essential_dst ]]; then
+        rm "$essential_dst"
     fi
-    if [[ -e $baseline_dst ]]; then
-        warn "$baseline_dst exists and is not a symlink, skipping baseline link"
+    if [[ -e $essential_dst ]]; then
+        warn "$essential_dst exists and is not a symlink, skipping essential link"
     else
-        ln -s "$baseline_src" "$baseline_dst"
-        ok "linked baseline -> $baseline_src"
+        ln -s "$essential_src" "$essential_dst"
+        ok "linked essential -> $essential_src"
     fi
 
     section "Running mise up..."
@@ -205,12 +217,22 @@ zsh_setup() {
     fi
 }
 
+mise_audit() {
+    section "Auditing mise tools for known vulnerabilities"
+    if in_path mise; then
+        mise audit || warn "mise audit: vulnerabilities found"
+    else
+        warn "mise not found; skipping audit"
+    fi
+}
+
 
 mise_setup   || warn "mise: install issues"
 tmux_setup   || warn "test_fail: failed"
 brew_setup   || warn "brew: install issues"
 neovim_setup || warn "neovim: install issues"
 zsh_setup    || warn "zsh: plugin setup issues"
+mise_audit
 
 
 section "Summary"
