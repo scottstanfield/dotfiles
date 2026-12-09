@@ -345,10 +345,11 @@ alias sc='systemctl'
 alias scp='scp -p'
 alias ssh="TERM=xterm-256color ssh"
 alias sudosu="sudo -Es"
-t() { tmux -2 new-session -A -s " ${1:-moab}"; }
 alias td='tmux detach'
 alias ts='tmux source ~/.tmux.conf'
 alias cleanbash='env -i HOME=$HOME TERM=$TERM PATH=/usr/bin:/bin:/usr/sbin:/sbin bash '
+
+function t() { tmux -2 new-session -A -s " ${1:-moab}"; }
 
 function anybar { echo -n $1 | nc -4u -w0 localhost ${2:-1738}; }
 
@@ -357,7 +358,6 @@ function mx() {
   shift || true
   mise exec "${tool}@latest" -- "$tool" "$@"
 }
-
 
 function jl()      { < $1 jq -C . | less $LESS }
 function gg()      { git commit -m "$*" }
