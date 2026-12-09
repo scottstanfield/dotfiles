@@ -321,8 +321,6 @@ alias gd="git diff"
 alias b="bat"
 alias cp="cp -a"
 alias d='dirs -v'
-alias dc='docker compose'
-alias ddb="duckdb"
 alias df='df --human-readable'
 alias dkrr='docker run --rm -it -u1000:1000 -v$(pwd):/work -w /work -e DISPLAY=$DISPLAY'
 alias dust='dust -r'
