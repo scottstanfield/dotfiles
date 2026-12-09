@@ -7,6 +7,12 @@
 # zmodload zsh/zprof
 # Then start a new zsh. Then run and inspect: zprof > startup.txt
 
+# Debug this zshrc via -x 
+# # -i = interactive, -l = login (loads .zlogin too), -x = xtrace (print every command before running it)
+# `script -q /dev/null` fakes a real tty, since some things (like gitstatus) behave differently without one
+# script -q /dev/null zsh -ilx -c 'echo "LASTSTATUS=$?"' > /tmp/zsh-trace.log 
+
+
 () {
     local d
     for d in \

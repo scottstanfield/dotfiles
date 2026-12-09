@@ -10,10 +10,11 @@
 in_path() { (( $+commands[$1] )) }
 
 # Splash on interactive login, except in tmux
+[[ $OSTYPE == darwin* ]] && UNAME=Darwin || UNAME=Linux  # avoids forking uname through $(uname) subshell
 if [[ -t 2 && -z "$TMUX" ]]; then
 	if in_path "fastfetch"; then
 		fastfetch --logo none
-	elif [[ "$(uname -s)" == "Linux" ]]; then
+	elif [[ $UNAME == "Linux" ]]; then
 		in_path "linux-splash" && linux-splash
 	else
 		in_path "darwin-splash" && darwin-splash
