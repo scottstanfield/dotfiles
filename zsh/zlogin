@@ -19,3 +19,4 @@ if [[ -t 2 && -z "$TMUX" ]]; then
 		in_path "darwin-splash" && darwin-splash
 	fi
 fi
+true
