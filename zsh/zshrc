@@ -349,7 +349,7 @@ alias td='tmux detach'
 alias ts='tmux source ~/.tmux.conf'
 alias cleanbash='env -i HOME=$HOME TERM=$TERM PATH=/usr/bin:/bin:/usr/sbin:/sbin bash '
 
-function t() { tmux -2 new-session -A -s " ${1:-moab}"; }
+function t() { tmux -2 new-session -A -s "${1:-$HOST_DOMAIN}"; }
 
 function anybar { echo -n $1 | nc -4u -w0 localhost ${2:-1738}; }
 

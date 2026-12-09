@@ -81,6 +81,9 @@ fonts=(
     font-sf-mono-nerd-font-ligaturized
 )
 
+println "Installing bash 5"
+HOMEBREW_NO_PATH_SHADOW_CHECK=1 HOMEBREW_NO_DEV_HINTS=1 brew install bash
+
 println "Installing GUI apps..."
 brew install --cask --adopt "${apps[@]}"
 

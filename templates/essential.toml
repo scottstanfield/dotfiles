@@ -9,7 +9,6 @@
 
 [tools]
 bat = "latest"
-bun = "latest"
 delta = "latest"
 difftastic = "latest"
 duf = "latest"
@@ -17,16 +16,15 @@ dust = "latest"
 eza = "latest"
 fd = "latest"
 fzf = "latest"
-"github:zyedidia/micro" = "latest"
-glow = "latest"
 jq = "latest"
-lazygit = "latest"
 rg = "latest"
 tmux = "latest"
 tree-sitter = "latest"
 uv = "latest"
 yq = "latest"
 zoxide = "latest"
+neovim = "latest"
+node = "lts"
 
 [settings]
 minimum_release_age = "7d"

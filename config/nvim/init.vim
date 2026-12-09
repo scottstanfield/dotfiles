@@ -22,11 +22,6 @@ endif
 
 call plug#begin(stdpath('data') . '/plugged')
 
-" LSP: mason installs server binaries; nvim-lspconfig supplies the lsp/*.lua
-" recipes consumed by native vim.lsp.config()/vim.lsp.enable() (0.11+)
-Plug 'neovim/nvim-lspconfig'
-Plug 'williamboman/mason.nvim'
-
 Plug 'spacedentist/resolve.nvim'
 
 " Core deps
@@ -177,28 +172,6 @@ if resolve then
     resolve.setup()
 end
 
--- Mason: installs LSP server binaries (:MasonInstall <name>). No
--- mason-lspconfig — on 0.11+ native vim.lsp.config()/vim.lsp.enable() do the
--- rest; nvim-lspconfig just supplies the per-server recipes it reads.
-local mason = safe_require('mason')
-if mason then
-    mason.setup()
-end
-
-vim.lsp.config('tinymist', {
-    filetypes = { 'typst' },
-    cmd_env = { RUST_LOG = 'warn' },
-})
-
-vim.lsp.enable({ 'tinymist', 'ruff', 'bashls' })
-
-vim.api.nvim_create_autocmd('LspAttach', {
-    callback = function(args)
-        local opts = { buffer = args.buf, silent = true }
-        vim.keymap.set('n', 'grn', vim.lsp.buf.rename, opts)
-        vim.keymap.set('n', 'gra', vim.lsp.buf.code_action, opts)
-    end,
-})
 
 -- Telescope
 local telescope = safe_require('telescope')

@@ -7,7 +7,6 @@
 gh = "latest"
 
 # ---- Claude ----
-rtk = "latest"
 claude = "latest"
 
 # ---- Languages ----
@@ -20,7 +19,6 @@ go     = "latest"
 # r — dropped; building R from source needs gfortran + LaTeX. Install via
 # `brew install r` (macOS) or `apt install r-base` (Debian) when needed.
 
-
 # requires node
 prettier = "latest"
 
@@ -31,10 +29,13 @@ jless  = "latest"
 hexyl  = "latest"
 
 # ---- CLI extras ----
-hyperfine = "latest"       # benchmarking
-tokei     = "latest"       # code line counts
-dust      = "latest"       # du, better
-tlrc      = "latest"       # tldr client (Rust impl)
+hyperfine = "latest" # benchmarking
+tokei     = "latest" # code line counts
+dust      = "latest" # du, better
+tlrc      = "latest" # tldr client (Rust impl)
+glow      = "latest" # markdown viewer
+lazygit   = "latest" # TUI for git
+doggo     = "latest" # dig alternative in go
 
 # ---- macOS only ----
 lima = { version = "latest", os = ["macos"] }

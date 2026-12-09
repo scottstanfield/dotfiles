@@ -33,7 +33,6 @@ curl -SsfLo $XDG_DATA_HOME/nvim/site/autoload/plug.vim --create-dirs \
 
 nvim --headless +PlugInstall  +qa
 nvim --headless +TSUpdate +qa
-nvim --headless -c "MasonInstall tinymist ruff bash-language-server" -c "qa"
 
 echo ""
 echo "Neovim bootstrap complete."
