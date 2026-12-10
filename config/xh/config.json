@@ -1,0 +1,3 @@
+{
+    "default_options": [ "--format-options=headers.sort:false" ]
+}

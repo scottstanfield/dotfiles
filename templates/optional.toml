@@ -35,6 +35,7 @@ dust      = "latest" # du, better
 tlrc      = "latest" # tldr client (Rust impl)
 glow      = "latest" # markdown viewer
 lazygit   = "latest" # TUI for git
+xh        = "latest" # curl / httpie alternative (xh / xhs)
 
 # dig alterntive, was called "dog", but abandoned, now the community has picked 
 # it up but named it doge. This just names it back to dog
