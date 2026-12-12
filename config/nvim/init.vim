@@ -94,6 +94,7 @@ Plug 'sotte/presenting.nvim'
 
 Plug 'junegunn/vim-easy-align',		{ 'on': ['<Plug>(EasyAlign)', 'EasyAlign'] }
 xmap ga <Plug>(EasyAlign)
+nmap ga <Plug>(EasyAlign)
 vmap ea <Plug>(EasyAlign)
 let g:easy_align_delimiters = { ';': {'pattern': ':'}, '>': {'pattern': '>'}, 'a': {'pattern': '<-'}, '<': {'pattern': '<-'}, ':': {'pattern': ':='}}
 au FileType markdown vmap <Leader><Bslash> :EasyAlign*<Bar><Enter>
