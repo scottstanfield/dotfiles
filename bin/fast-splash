@@ -1,0 +1,302 @@
+#!/bin/bash
+# fast-splash — login splash for macOS and Linux (Debian, Ubuntu/EC2, Raspberry Pi).
+#
+#  · IP         192.168.1.223 wifi · 10.0.0.5 wired     (bold = carries internet traffic)
+#  · Kernel     Darwin 27.2.0 arm64
+#  · OS         macOS 27.2
+#  · CPU        Apple M3 Pro · 5P+6E cores
+#  · RAM        [███████████░░░░] 71%  13G of 18G · 5.3G free
+#  · Disk       [███░░░░░░░░░░░░] 22%  222G of 995G · 773G free
+#  · Load       [████░░░░░░░░░░░] 26%  2.90 of 11 cores · 15m ▂ 5m ▂ 1m ▂
+#  · Uptime     40d 1h 13m
+#  ○ Hostname   myhost
+#
+# Built for speed: one file, no sourcing, no subshells for formatting, all
+# arithmetic in bash. External commands: macOS sysctl, vm_stat, df, ifconfig,
+# route (+ date on bash < 4.2); Linux df, ip. Everything else is /proc, /sys and
+# shell builtins. Works on macOS's stock bash 3.2.
+#
+#   -n   no colour        -c   force colour (default: only on a terminal)
+#   -u   macOS: also show pending updates from softwareupdate's cache (+1 fork)
+#
+# Bars show "used": fuller = worse. Colour only from 75% (yellow) / 90% (red).
+
+color=auto updates=0
+while getopts "ncuh" o; do
+  case $o in
+    n) color=never ;; c) color=always ;; u) updates=1 ;;
+    h) sed -n '2,23p' "$0"; exit 0 ;;
+    *) exit 2 ;;
+  esac
+done
+
+if [[ $color == always || ( $color == auto && -t 1 && -z ${NO_COLOR:-} ) ]]; then
+  e=$'\033['
+  r="${e}0m" bold="${e}1m" faint="${e}2m" red="${e}31m" green="${e}32m" yellow="${e}33m" magenta="${e}35m"
+else
+  r="" bold="" faint="" red="" green="" yellow="" magenta=""
+fi
+WARN=75 CRIT=90 WIDTH=15 sep=" · "
+
+# ── helpers: each sets a global instead of printing, so no subshell is needed ──
+
+# sgr PCT -> $SGR : colour for a used-percentage ("" when normal)
+sgr() {
+  if   (( $1 >= CRIT )); then SGR="$bold$red"
+  elif (( $1 >= WARN )); then SGR="$yellow"
+  else SGR=""; fi
+}
+
+# bar PCT -> $BAR : "[████░░░░]"
+bar() {
+  local p=$1 n i out=""
+  (( p < 0 )) && p=0; (( p > 100 )) && p=100
+  n=$(( (WIDTH * p + 50) / 100 )); (( p > 0 && n == 0 )) && n=1
+  for (( i = 0; i < WIDTH; i++ )); do (( i < n )) && out+="█" || out+="░"; done
+  sgr "$p"; BAR="[${SGR}${out}${r}]"
+}
+
+# spark PCT -> $SPARK : one of ▁▂▃▄▅▆▇█
+glyphs=(▁ ▂ ▃ ▄ ▅ ▆ ▇ █)
+spark() {
+  local p=$1
+  (( p < 0 )) && p=0; (( p > 100 )) && p=100
+  sgr "$p"; SPARK="${SGR}${glyphs[p * 7 / 100]}${r}"
+}
+
+# gb BYTES DIVISOR -> $GB : "8.3G" below 10G, "13G" above
+gb() {
+  local t=$(( ($1 * 10 + $2 / 2) / $2 ))
+  if (( t >= 100 )); then GB="$(( ($1 + $2 / 2) / $2 ))G"; else GB="$(( t / 10 )).$(( t % 10 ))G"; fi
+}
+
+# hundredths 2.95 -> $H : 295
+hundredths() {
+  local w=${1%%.*} f=${1#*.}; [[ $1 == *.* ]] || f=0
+  f=${f}00; H=$(( 10#${w:-0} * 100 + 10#${f:0:2} ))
+}
+
+host=${HOSTNAME%%.*}
+ip="" os="" cpu="" cpu_extra="" flags=""
+cores=1 mem_total=0 mem_used=0 up=0 l1=0 l5=0 l15=0
+
+if [[ $OSTYPE == darwin* ]]; then
+  # ── macOS ──
+  vol=/System/Volumes/Data; [[ -d $vol ]] || vol=/
+  pagesize=16384 boot=0 pcores="" ecores="" osver="" krel="" brand=""
+  while IFS= read -r line; do
+    k=${line%%: *} v=${line#*: }
+    case $k in
+      kern.osproductversion)      osver=$v ;;
+      kern.osrelease)             krel=$v ;;
+      kern.boottime)              v=${v#*sec = }; boot=${v%%,*} ;;
+      hw.pagesize)                pagesize=$v ;;
+      hw.memsize)                 mem_total=$v ;;
+      hw.ncpu)                    cores=$v ;;
+      hw.perflevel0.logicalcpu)   pcores=$v ;;
+      hw.perflevel1.logicalcpu)   ecores=$v ;;
+      machdep.cpu.brand_string)   brand=$v ;;
+      vm.loadavg)                 read -r _ l1 l5 l15 _ <<< "$v" ;;
+    esac
+  done < <(sysctl kern.osproductversion kern.osrelease kern.boottime hw.pagesize hw.memsize hw.ncpu \
+             hw.perflevel0.logicalcpu hw.perflevel1.logicalcpu machdep.cpu.brand_string vm.loadavg 2>/dev/null)
+
+  kernel="Darwin $krel $HOSTTYPE"
+  case ${osver%%.*} in
+    26) name=" Tahoe" ;; 15) name=" Sequoia" ;; 14) name=" Sonoma" ;; 13) name=" Ventura" ;; *) name="" ;;
+  esac
+  os="macOS$name $osver"
+  brand=${brand//(R)/}; brand=${brand//(TM)/}; brand=${brand%% CPU @*}; brand=${brand%% @ *}
+  cpu=$brand
+  if [[ -n $pcores && -n $ecores ]]; then cpu_extra="${pcores}P+${ecores}E cores"; else cpu_extra="$cores cores"; fi
+
+  # RAM used = active + wired + compressor, as Activity Monitor counts it.
+  act=0 wired=0 comp=0
+  while IFS=: read -r k v; do
+    v=${v//[ .]/}
+    case $k in
+      "Pages active")                 act=$v ;;
+      "Pages wired down")             wired=$v ;;
+      "Pages occupied by compressor") comp=$v ;;
+    esac
+  done < <(vm_stat)
+  mem_used=$(( (act + wired + comp) * pagesize ))
+
+  # Interface carrying internet traffic (the default route).
+  defif=""
+  while read -r k v; do [[ $k == interface: ]] && defif=$v; done < <(route -n get 1.1.1.1 2>/dev/null)
+
+  # IPv4 of every en* interface plus the default-route one (e.g. a VPN utun);
+  # skips lo and bridges. The default-route address goes first, in bold.
+  # Kind comes from the media line: ethernet reports a speed (100baseTX), wifi does not.
+  ifc="" addr="" kind="" first="" rest=""
+  add_if() {
+    [[ -n $addr && ( $ifc == en* || $ifc == "$defif" ) ]] || return 0
+    [[ $ifc == utun* || $ifc == ipsec* ]] && kind=vpn
+    if [[ $ifc == "$defif" ]]; then first="${bold}${addr} ${kind}${r}"
+    else rest+="${sep}${addr} ${faint}${kind}${r}"; fi
+  }
+  # media_kind "media: autoselect (1000baseT <full-duplex>)" -> kind="wired 1G"
+  # Optical media types (10GbaseSR, 1000baseLX, ...) are labelled fiber.
+  media_kind() {
+    local m=$1 spd suf
+    if [[ $m == *\(* ]]; then m=${m#*\(}; else m=${m#*media: }; fi
+    m=${m%% *}; m=${m%\)}
+    spd=${m%%[bB]ase*}; suf=${m##*[bB]ase}; suf=${suf#-}
+    case $spd in
+      10) spd=10M ;; 100) spd=100M ;; 1000) spd=1G ;; 2500) spd=2.5G ;; 5000) spd=5G ;;
+    esac
+    case $suf in
+      S[RX]*|L[RX]*|E[RX]*|ZR*|FX*) kind="fiber $spd" ;;
+      *)                            kind="wired $spd" ;;
+    esac
+  }
+  while IFS= read -r line; do
+    case $line in
+      [a-z]*)        add_if; ifc=${line%%:*} addr="" kind=wifi ;;
+      *"inet "*)     [[ -z $addr ]] && { v=${line#*inet }; addr=${v%% *}; } ;;
+      *media:*[bB]ase*) media_kind "$line" ;;
+    esac
+  done < <(ifconfig 2>/dev/null)
+  add_if
+  ip="$first$rest"; [[ -z $first ]] && ip=${rest#"$sep"}
+
+  if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 2) )); then
+    printf -v now '%(%s)T' -1
+  else
+    now=$(date +%s)
+  fi
+  (( boot > 0 )) && up=$(( now - boot ))
+
+  if (( updates )); then
+    # softwareupdate's cache: what macOS last found, no network.
+    while IFS= read -r line; do
+      [[ $line == *'"Display Name" = '*macOS* ]] || continue
+      v=${line##* }; v=${v//[\";]/}
+      flags+=" ${yellow}⚠ ${v} available${r}"; break
+    done < <(defaults read /Library/Preferences/com.apple.SoftwareUpdate RecommendedUpdates 2>/dev/null)
+  fi
+  disk_div=1000000000        # decimal GB, as Finder and df -H count disks
+else
+  # ── Linux ──
+  vol=/
+  read -r krel < /proc/sys/kernel/osrelease
+  kernel="Linux $krel $HOSTTYPE"
+
+  os=Linux
+  if [[ -r /etc/os-release ]]; then
+    while IFS== read -r k v; do
+      [[ $k == PRETTY_NAME ]] && { v=${v#\"}; os=${v%\"}; break; }
+    done < /etc/os-release
+  fi
+  os=${os/GNU\/Linux /}                       # "Debian GNU/Linux 12" -> "Debian 12"
+
+  # Board / platform: Raspberry Pi model, or EC2 instance type.
+  board=""
+  if [[ -r /proc/device-tree/model ]]; then
+    IFS= read -r -d '' board < /proc/device-tree/model
+    board=${board% Rev *}
+  fi
+  if [[ -z $board && -r /sys/class/dmi/id/sys_vendor ]]; then
+    read -r vendor < /sys/class/dmi/id/sys_vendor
+    if [[ $vendor == Amazon* ]]; then
+      board=EC2
+      [[ -r /sys/class/dmi/id/product_name ]] && { read -r v < /sys/class/dmi/id/product_name; board+=" $v"; }
+    fi
+  fi
+  [[ -n $board ]] && os+=" ${faint}· ${board}${r}"
+
+  # Ubuntu keeps a cached update summary; Debian/Pi have no cheap equivalent.
+  if [[ -r /var/lib/update-notifier/updates-available ]]; then
+    n="" sec=""
+    while read -r a rest; do
+      [[ $a == [0-9]* ]] || continue
+      case $rest in
+        *"can be applied"*) n=$a ;;
+        *security*)         sec=$a ;;
+      esac
+    done < /var/lib/update-notifier/updates-available
+    if [[ -n $n && $n -gt 0 ]]; then
+      flags+=" ${yellow}⚠ ${n} updates"; [[ -n $sec && $sec -gt 0 ]] && flags+=" (${red}${sec} security${yellow})"
+      flags+="$r"
+    fi
+  fi
+  [[ -e /var/run/reboot-required ]] && flags+=" ${yellow}↻ reboot${r}"
+
+  # Cores: /sys/devices/system/cpu/online is "0-3" or "0-3,8-11".
+  if [[ -r /sys/devices/system/cpu/online ]]; then
+    read -r v < /sys/devices/system/cpu/online
+    cores=0; IFS=, read -ra ranges <<< "$v"
+    for rg in "${ranges[@]}"; do cores=$(( cores + ${rg#*-} - ${rg%-*} + 1 )); done
+  fi
+  while IFS=: read -r k v; do
+    [[ $k == "model name"* ]] && { cpu=${v# }; break; }
+  done < /proc/cpuinfo
+  cpu=${cpu//(R)/}; cpu=${cpu//(TM)/}; cpu=${cpu%% CPU @*}; cpu=${cpu%% @ *}
+  [[ -z $cpu ]] && cpu=$HOSTTYPE              # ARM: no "model name" in /proc/cpuinfo
+  cpu_extra="$cores cores"
+  if [[ -r /sys/class/thermal/thermal_zone0/temp ]]; then
+    read -r v < /sys/class/thermal/thermal_zone0/temp
+    [[ $v == [0-9]* ]] && cpu_extra+="${sep}$(( (v + 500) / 1000 ))°C"
+  fi
+
+  kb_total=0 kb_avail=""
+  while read -r k v _; do
+    case $k in
+      MemTotal:)     kb_total=$v ;;
+      MemAvailable:) kb_avail=$v; break ;;
+    esac
+  done < /proc/meminfo
+  mem_total=$(( kb_total * 1024 )); mem_used=$(( (kb_total - ${kb_avail:-0}) * 1024 ))
+
+  read -r l1 l5 l15 _ < /proc/loadavg
+  read -r v _ < /proc/uptime; up=${v%%.*}
+
+  # Source address of the default route.
+  read -ra w < <(ip -4 route get 1.1.1.1 2>/dev/null)
+  for (( i = 0; i < ${#w[@]}; i++ )); do [[ ${w[i]} == src ]] && ip=${w[i+1]}; done
+  [[ -z $ip ]] && read -r ip _ < <(hostname -I 2>/dev/null)
+  disk_div=1000000000
+fi
+
+# ── format (shared) ──
+p=0; (( mem_total > 0 )) && p=$(( (mem_used * 100 + mem_total / 2) / mem_total ))
+bar "$p"; ram="$BAR ${p}%  "
+gb "$mem_used" 1073741824;                      ram+="$GB of "
+gb "$mem_total" 1073741824;                     ram+="$GB$sep"
+gb "$(( mem_total - mem_used ))" 1073741824;    ram+="$GB free"
+
+disk=""
+{ read -r _; read -r _ dk_size _ dk_avail _; } < <(df -Pk "$vol" 2>/dev/null)
+if [[ -n ${dk_size:-} && $dk_size -gt 0 ]]; then
+  size=$(( dk_size * 1024 )); avail=$(( dk_avail * 1024 )); used=$(( size - avail ))
+  p=$(( (used * 100 + size / 2) / size ))
+  bar "$p"; disk="$BAR ${p}%  "
+  gb "$used" "$disk_div";   disk+="$GB of "
+  gb "$size" "$disk_div";   disk+="$GB$sep"
+  gb "$avail" "$disk_div";  disk+="$GB free"
+fi
+
+(( cores > 0 )) || cores=1
+hundredths "$l1";  p1=$(( (H + cores / 2) / cores ))
+hundredths "$l5";  p5=$(( (H + cores / 2) / cores ))
+hundredths "$l15"; p15=$(( (H + cores / 2) / cores ))
+bar "$p1"; load="$BAR ${p1}%  $l1 of $cores cores${sep}15m "
+spark "$p15"; load+="$SPARK 5m "
+spark "$p5";  load+="$SPARK 1m "
+spark "$p1";  load+="$SPARK"
+
+d=$(( up / 86400 )) h=$(( up % 86400 / 3600 )) m=$(( up % 3600 / 60 ))
+uptime="${h}h ${m}m"; (( d > 0 )) && uptime="${d}d $uptime"
+
+h1="$r$bold$green" h2="$r$bold$yellow" h3="$r$bold$magenta"
+printf '\n'
+printf '%s · IP         %s%s\n'  "$h2" "$r" "${ip:-none}"
+printf '%s · Kernel     %s%s\n'  "$h2" "$r" "$kernel"
+printf '%s · OS         %s%s\n'  "$h2" "$r" "$os$flags"
+printf '%s · CPU        %s%s\n'  "$h2" "$r" "$cpu$sep$cpu_extra"
+printf '%s · RAM        %s%s\n'  "$h2" "$r" "$ram"
+[[ -n $disk ]] && printf '%s · Disk       %s%s\n' "$h2" "$r" "$disk"
+printf '%s · Load       %s%s\n'  "$h2" "$r" "$load"
+printf '%s · Uptime     %s%s\n'  "$h2" "$r" "$uptime"
+printf '%s ○ Hostname   %s%s%s\n\n' "$h1" "$h3" "$host" "$r"
