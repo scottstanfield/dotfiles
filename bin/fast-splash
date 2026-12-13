@@ -20,12 +20,13 @@
 #   -u   macOS: also show pending updates from softwareupdate's cache (+1 fork)
 #
 # Bars show "used": fuller = worse. Colour only from 75% (yellow) / 90% (red).
+# The one "good news" colour: a wired link faster than 1G is shown in green.
 
 color=auto updates=0
 while getopts "ncuh" o; do
   case $o in
     n) color=never ;; c) color=always ;; u) updates=1 ;;
-    h) sed -n '2,23p' "$0"; exit 0 ;;
+    h) sed -n '2,24p' "$0"; exit 0 ;;
     *) exit 2 ;;
   esac
 done
@@ -129,15 +130,16 @@ if [[ $OSTYPE == darwin* ]]; then
   # IPv4 of every en* interface plus the default-route one (e.g. a VPN utun);
   # skips lo and bridges. The default-route address goes first, in bold.
   # Kind comes from the media line: ethernet reports a speed (100baseTX), wifi does not.
-  ifc="" addr="" kind="" first="" rest=""
+  ifc="" addr="" kind="" kc="" first="" rest=""
   add_if() {
     [[ -n $addr && ( $ifc == en* || $ifc == "$defif" ) ]] || return 0
     [[ $ifc == utun* || $ifc == ipsec* ]] && kind=vpn
-    if [[ $ifc == "$defif" ]]; then first="${bold}${addr} ${kind}${r}"
-    else rest+="${sep}${addr} ${faint}${kind}${r}"; fi
+    if [[ $ifc == "$defif" ]]; then first="${bold}${addr} ${kc}${kind}${r}"
+    else rest+="${sep}${addr} ${kc:-$faint}${kind}${r}"; fi
   }
   # media_kind "media: autoselect (1000baseT <full-duplex>)" -> kind="wired 1G"
   # Optical media types (10GbaseSR, 1000baseLX, ...) are labelled fiber.
+  # Links faster than 1G are a bonus, so they get green ($kc).
   media_kind() {
     local m=$1 spd suf
     if [[ $m == *\(* ]]; then m=${m#*\(}; else m=${m#*media: }; fi
@@ -146,6 +148,7 @@ if [[ $OSTYPE == darwin* ]]; then
     case $spd in
       10) spd=10M ;; 100) spd=100M ;; 1000) spd=1G ;; 2500) spd=2.5G ;; 5000) spd=5G ;;
     esac
+    [[ $spd == *G && $spd != 1G ]] && kc=$green
     case $suf in
       S[RX]*|L[RX]*|E[RX]*|ZR*|FX*) kind="fiber $spd" ;;
       *)                            kind="wired $spd" ;;
@@ -153,7 +156,7 @@ if [[ $OSTYPE == darwin* ]]; then
   }
   while IFS= read -r line; do
     case $line in
-      [a-z]*)        add_if; ifc=${line%%:*} addr="" kind=wifi ;;
+      [a-z]*)        add_if; ifc=${line%%:*} addr="" kind=wifi kc="" ;;
       *"inet "*)     [[ -z $addr ]] && { v=${line#*inet }; addr=${v%% *}; } ;;
       *media:*[bB]ase*) media_kind "$line" ;;
     esac
