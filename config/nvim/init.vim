@@ -826,6 +826,34 @@ if $TERM_PROGRAM ==# 'Apple_Terminal'
   colorscheme desert
 endif
 
+" Markdown heading hierarchy: H1 bold+bright, H2 plain, H3 dimmer.
+" NOTE: nvim's built-in ftplugin/markdown.lua calls vim.treesitter.start()
+" unconditionally, so markdown is highlighted via @markup.heading.{1,2,3}
+" (treesitter), not the old markdownH1/H2/H3 regex-syntax groups.
+" Reapplied on ColorScheme since colorschemes reset highlight groups.
+lua << EOF
+local function set_markdown_heading_colors()
+  local set = vim.api.nvim_set_hl
+  set(0, "@markup.heading.1", { bold = true, fg = "#ff79c6", ctermfg = "Magenta" })
+  set(0, "@markup.heading.1.markdown", { bold = true, fg = "#ff79c6", ctermfg = "Magenta" })
+  set(0, "@markup.heading.2", { fg = "#8be9fd", ctermfg = "Cyan" })
+  set(0, "@markup.heading.2.markdown", { fg = "#8be9fd", ctermfg = "Cyan" })
+  set(0, "@markup.heading.3", { fg = "#6272a4", ctermfg = "DarkGray" })
+  set(0, "@markup.heading.3.markdown", { fg = "#6272a4", ctermfg = "DarkGray" })
+
+  -- Asides/blockquotes (`>`) inherit @markup -> Special (pink) from Dracula,
+  -- which collides with H1. Give them their own orange instead.
+  set(0, "@markup.quote", { fg = "#ffb86c", ctermfg = "DarkYellow" })
+  set(0, "@markup.quote.markdown", { fg = "#ffb86c", ctermfg = "DarkYellow" })
+end
+
+set_markdown_heading_colors()
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("MarkdownHeadingColors", { clear = true }),
+  callback = set_markdown_heading_colors,
+})
+EOF
+
 " Hide the Magenta with ,/
 nnoremap <silent> <leader>/ :set hlsearch! hlsearch?<CR>
 
