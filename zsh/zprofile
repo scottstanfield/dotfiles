@@ -55,3 +55,13 @@ if [[ -x $zoxide_bin ]] && [[ ! -s $zoxide_cache || $zoxide_bin -nt $zoxide_cach
 fi
 
 unset zoxide_bin zoxide_cache
+
+comb_bin="${commands[comb]}"
+comb_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/comb-init.zsh"
+
+if [[ -x $comb_bin ]] && [[ ! -s $comb_cache || $comb_bin -nt $comb_cache ]]; then
+    mkdir -p "${comb_cache:h}"
+    "$comb_bin" init zsh > "$comb_cache"
+fi
+
+unset comb_bin comb_cache

@@ -530,7 +530,11 @@ setup_plugins() {
     safe_source powerlevel10k/powerlevel10k.zsh-theme              # prompt theme
     safe_source fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh  # syntax coloring (load last)
     [[ -f ${XDG_CONFIG_HOME}/zsh/p10k.zsh ]] && source ${XDG_CONFIG_HOME}/zsh/p10k.zsh
-    [[ -f ${XDG_CONFIG_HOME}/zsh/beachcomber-p10k.zsh ]] && source ${XDG_CONFIG_HOME}/zsh/beachcomber-p10k.zsh
+    [[ -f ${XDG_CONFIG_HOME}/zsh/beachcomber-p10k.zsh ]] && (( $+commands[comb] )) && source ${XDG_CONFIG_HOME}/zsh/beachcomber-p10k.zsh
+
+    # beachcomber: comb get and eval through the shared resolver
+    local comb_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/comb-init.zsh"
+    [[ -s $comb_cache ]] && source "$comb_cache"
 }
 
 # 3. fast-syntax-highlighting theme + style tweaks (runs after setup_plugins).
@@ -630,7 +634,3 @@ fi
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 typeset -g POWERLEVEL9K_STATUS_ERROR=true
 typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIINS_CONTENT_EXPANSION='»'
-
-
-# beachcomber: comb get and eval through the shared resolver
-eval "$(comb init zsh)"
