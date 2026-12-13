@@ -6,7 +6,7 @@ See for yourself:
 ```bash
 pgrep -lf ssh-agent | wc -l
 pkill -x -u $USER ssh-agent
-rm -rf ~/.ssh-agent-env
+rm ~/.ssh-agent-env
 tmux kill-server
 exit
 ```
