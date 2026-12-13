@@ -220,6 +220,17 @@ zsh_setup() {
     fi
 }
 
+# .zprofile rebuilds these on the next login shell. Only our own init
+# caches: the rest of ~/.cache belongs to other tools.
+zsh_cache_reset() {
+    section "Clearing cached zsh init scripts"
+    local dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh" name
+    for name in brew-shellenv mise-activate fzf-init zoxide-init comb-init; do
+        rm -f "$dir/$name.zsh"
+    done
+    note "open a new login shell to regenerate them"
+}
+
 mise_audit() {
     section "Auditing mise tools for known vulnerabilities"
     if in_path mise; then
@@ -235,6 +246,7 @@ tmux_setup   || warn "test_fail: failed"
 brew_setup   || warn "brew: install issues"
 neovim_setup || warn "neovim: install issues"
 zsh_setup    || warn "zsh: plugin setup issues"
+zsh_cache_reset
 mise_audit
 
 
