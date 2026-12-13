@@ -187,6 +187,10 @@ brew_setup() {
         brew_check_install gls coreutils
         brew_check_install gsed gnu-sed
         brew_check_install gawk gawk
+        brew_check_install gtar gnu-tar
+        brew_check_install ggrep grep
+        brew_check_install gmake make
+        brew_check_install gfind findutils
     fi
 }
 

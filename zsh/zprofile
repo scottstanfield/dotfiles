@@ -23,12 +23,22 @@ unset BREW_PREFIX brew_bin brew_cache
 # command_not_found_handler, add-zsh-hook registration for precmd/chpwd)
 # by stripping that trailing call before caching; .zshrc sources this
 # cache AND still invokes the real hook itself, interactively only.
+#
+# The script also bakes in literal `export PATH='...'` and
+# `export __MISE_ORIG_PATH='...'` lines: snapshots of $PATH from whenever the
+# cache was generated, i.e. before .zshrc builds the real one. Sourcing them
+# replaces that PATH and makes mise rebuild from the stale baseline on every
+# prompt, pushing the GNU gnubin dirs behind /usr/bin. Strip them so the
+# script's own fallback takes __MISE_ORIG_PATH from the live $PATH instead.
+# ~/.zprofile -nt rebuilds caches made before this filter existed.
 mise_bin="$HOME/.local/bin/mise"
 mise_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/mise-activate.zsh"
 
-if [[ -x $mise_bin ]] && [[ ! -s $mise_cache || $mise_bin -nt $mise_cache ]]; then
+if [[ -x $mise_bin ]] && [[ ! -s $mise_cache || $mise_bin -nt $mise_cache || $HOME/.zprofile -nt $mise_cache ]]; then
     mkdir -p "${mise_cache:h}"
-    "$mise_bin" activate zsh | sed '/^_mise_hook --force$/d' > "$mise_cache"
+    "$mise_bin" activate zsh \
+        | sed -e '/^_mise_hook --force$/d' -e "/^export PATH='/d" -e "/^export __MISE_ORIG_PATH='/d" \
+        > "$mise_cache"
 fi
 
 unset mise_bin mise_cache

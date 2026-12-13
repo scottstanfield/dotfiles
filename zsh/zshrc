@@ -145,9 +145,12 @@ if [[ $UNAME == "Darwin" ]]; then
     gnu_bins=(
         /opt/homebrew/bin
         ${brewpath}/opt/coreutils/libexec/gnubin
-        ${brewpath}/opt/coreutils/libexec/gnubin
         ${brewpath}/opt/gnu-sed/libexec/gnubin
         ${brewpath}/opt/gawk/libexec/gnubin
+        ${brewpath}/opt/gnu-tar/libexec/gnubin
+        ${brewpath}/opt/grep/libexec/gnubin
+        ${brewpath}/opt/make/libexec/gnubin
+        ${brewpath}/opt/findutils/libexec/gnubin
         /opt/homebrew/opt/llvm/bin
     )
 else
