@@ -25,6 +25,7 @@ yq = "latest"
 zoxide = "latest"
 neovim = "latest"
 node = "lts"
+"cargo:beachcomber" = "latest"
 
 [settings]
 minimum_release_age = "7d"
