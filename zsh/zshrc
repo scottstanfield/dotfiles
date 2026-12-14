@@ -121,8 +121,10 @@ autoload zmv
 ##
 
 
-# Keep duplicates (Unique) out of these paths
-typeset -gU path fpath manpath
+# Keep duplicates (Unique) out of these paths. The scalar halves (PATH, ...)
+# need the flag too: -U on the array alone does not dedupe `export PATH=...`
+# assignments, which is how mise activate re-adds ~/.local/bin.
+typeset -gU PATH path FPATH fpath MANPATH manpath
 
 if [[ $UNAME == "Darwin" ]]; then
     export HOMEBREW_NO_AUTO_UPDATE=1
@@ -145,9 +147,12 @@ if [[ $UNAME == "Darwin" ]]; then
     gnu_bins=(
         /opt/homebrew/bin
         ${brewpath}/opt/coreutils/libexec/gnubin
-        ${brewpath}/opt/coreutils/libexec/gnubin
         ${brewpath}/opt/gnu-sed/libexec/gnubin
         ${brewpath}/opt/gawk/libexec/gnubin
+        ${brewpath}/opt/gnu-tar/libexec/gnubin
+        ${brewpath}/opt/grep/libexec/gnubin
+        ${brewpath}/opt/make/libexec/gnubin
+        ${brewpath}/opt/findutils/libexec/gnubin
         /opt/homebrew/opt/llvm/bin
     )
 else
@@ -354,6 +359,7 @@ alias td='tmux detach'
 alias ts='tmux source ~/.tmux.conf'
 alias cleanbash='env -i HOME=$HOME TERM=$TERM PATH=/usr/bin:/bin:/usr/sbin:/sbin bash '
 
+export HOST_DOMAIN='tmux'
 function t() { tmux -2 new-session -A -s "${1:-$HOST_DOMAIN}"; }
 
 function anybar { echo -n $1 | nc -4u -w0 localhost ${2:-1738}; }
@@ -530,6 +536,11 @@ setup_plugins() {
     safe_source powerlevel10k/powerlevel10k.zsh-theme              # prompt theme
     safe_source fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh  # syntax coloring (load last)
     [[ -f ${XDG_CONFIG_HOME}/zsh/p10k.zsh ]] && source ${XDG_CONFIG_HOME}/zsh/p10k.zsh
+    [[ -f ${XDG_CONFIG_HOME}/zsh/beachcomber-p10k.zsh ]] && (( $+commands[comb] )) && source ${XDG_CONFIG_HOME}/zsh/beachcomber-p10k.zsh
+
+    # beachcomber: comb get and eval through the shared resolver
+    local comb_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/comb-init.zsh"
+    [[ -s $comb_cache ]] && source "$comb_cache"
 }
 
 # 3. fast-syntax-highlighting theme + style tweaks (runs after setup_plugins).

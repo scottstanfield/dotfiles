@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rtk ls *)",
+      "Bash(rtk read *)",
+      "Bash(rtk make *)",
+      "Bash(/opt/homebrew/opt/llvm/bin/clang --version)",
+      "Bash(brew list *)",
+      "Bash(./hw)"
+    ]
+  }
+}

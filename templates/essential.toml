@@ -25,6 +25,7 @@ yq = "latest"
 zoxide = "latest"
 neovim = "latest"
 node = "lts"
+"github:NavistAu/beachcomber" = "0.13.0"
 
 [settings]
 minimum_release_age = "7d"

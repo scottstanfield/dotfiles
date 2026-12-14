@@ -1,0 +1,85 @@
+#!/bin/bash
+# claude-statusline — status line for Claude Code. Cheap: one jq, one git, one find.
+#
+#   dotfiles:comb | wt:feature-x | Fable 5.2 | md | 159k/1000k [██░░░░░░░░] | cache 93% 4m | ×1
+#
+# repo:branch | worktree (only inside one) | model | effort | context tokens
+# | prompt-cache hit ratio and time until cold | active Claude Code sessions
+#
+# Everything except the branch and session count comes from the JSON Claude
+# Code sends on stdin. Enable in ~/.claude/settings.json (the timer keeps the
+# cache countdown moving while the session is idle):
+#   "statusLine": { "type": "command", "command": "~/bin/claude-statusline", "refreshInterval": 30 }
+
+IFS=$'\x1f' read -r repo dir worktree model effort thinking tokens window cstate cratio csecs < <(jq -r '
+  [ .workspace.repo.name // "",
+    .workspace.current_dir // .cwd // "",
+    .worktree.name // .workspace.git_worktree // "",
+    .model.display_name // "",
+    .effort.level // "",
+    (if .thinking.enabled == false then "off" else "" end),
+    (.context_window.total_input_tokens
+       // ((.context_window.current_usage // {}) | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))),
+    .context_window.context_window_size // 200000,
+    (if .prompt_cache == null then "" elif .prompt_cache.warm == true then "warm" else "cold" end),
+    (.prompt_cache.hit_ratio // "" | if . == "" then "" else (. * 100 | round) end),
+    (.prompt_cache.expires_at // "" | if . == "" then "" else (. - now | floor) end)
+  ] | map(tostring) | join("\u001f")')
+
+e=$'\033['
+r="${e}0m" bold="${e}1m" faint="${e}2m" red="${e}31m" green="${e}32m" yellow="${e}33m" magenta="${e}35m" cyan="${e}36m"
+
+branch=""
+if [[ -n $dir ]]; then
+  branch=$(git --no-optional-locks -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null ||
+           git --no-optional-locks -C "$dir" rev-parse --short HEAD 2>/dev/null)
+fi
+[[ -z $repo ]] && repo=${dir##*/}
+
+case $effort in
+  low) effort=lo ;; medium) effort=md ;; high) effort=hi ;; xhigh) effort=xh ;; max) effort=mx ;;
+esac
+[[ $thinking == off ]] && effort="${effort:+$effort }no-think"
+
+# Context: tokens in the window now, with a bar. Yellow from 75%, red from 90%.
+tokens=${tokens%%.*} window=${window%%.*}
+(( window > 0 )) || window=200000
+pct=$(( tokens * 100 / window )); (( pct > 100 )) && pct=100
+n=$(( (pct + 5) / 10 )); (( pct > 0 && n == 0 )) && n=1
+bar=""; for (( i = 0; i < 10; i++ )); do (( i < n )) && bar+="█" || bar+="░"; done
+if   (( pct >= 90 )); then cc="$bold$red"
+elif (( pct >= 75 )); then cc=$yellow
+else cc=""; fi
+ctx="${cc}$(( (tokens + 500) / 1000 ))k/$(( window / 1000 ))k [${bar}]${r}"
+
+# Prompt cache: hit ratio and time until it goes cold. Once cold, the next turn
+# reprocesses the whole context. Yellow in the last minute, red when cold.
+cache="" cachec=""
+if [[ -n $cstate ]]; then
+  if [[ $cstate == cold || ( -n $csecs && $csecs -le 0 ) ]]; then
+    cache="cache cold" cachec="$bold$red"
+  else
+    cache="cache ${cratio:+$cratio% }"
+    if [[ -z $csecs ]]; then cache=${cache% }
+    elif (( csecs < 60 )); then cache+="${csecs}s" cachec=$yellow
+    else cache+="$(( csecs / 60 ))m"; fi
+  fi
+fi
+
+# Sessions: top-level session logs written in the last 5 minutes, across all
+# projects (subagent logs live deeper and are not counted). At least this one.
+sessions=0
+while IFS= read -r _; do (( sessions++ )); done < <(find "$HOME/.claude/projects" -mindepth 2 -maxdepth 2 -name '*.jsonl' -mmin -5 2>/dev/null)
+(( sessions < 1 )) && sessions=1
+sessc=$faint; (( sessions > 1 )) && sessc=$cyan
+
+sep="${faint} | ${r}" out=""
+add() { [[ -n $2 ]] && out+="${out:+$sep}$1$2${r}"; }
+add "$bold$yellow" "$repo${branch:+${r}${faint}:${r}${green}$branch}"
+add "$magenta"     "${worktree:+wt:$worktree}"
+add "$cyan"        "$model"
+add "$yellow"      "$effort"
+add ""             "$ctx"
+add "$cachec"      "$cache"
+add "$sessc"       "×$sessions"
+printf '%s\n' "$out"
