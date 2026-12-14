@@ -121,8 +121,10 @@ autoload zmv
 ##
 
 
-# Keep duplicates (Unique) out of these paths
-typeset -gU path fpath manpath
+# Keep duplicates (Unique) out of these paths. The scalar halves (PATH, ...)
+# need the flag too: -U on the array alone does not dedupe `export PATH=...`
+# assignments, which is how mise activate re-adds ~/.local/bin.
+typeset -gU PATH path FPATH fpath MANPATH manpath
 
 if [[ $UNAME == "Darwin" ]]; then
     export HOMEBREW_NO_AUTO_UPDATE=1
