@@ -12,6 +12,6 @@ in_path() { (( $+commands[$1] )) }
 # Splash on interactive login, except in tmux
 [[ $OSTYPE == darwin* ]] && UNAME=Darwin || UNAME=Linux  # avoids forking uname through $(uname) subshell
 if [[ -t 2 && -z "$TMUX" ]]; then
-	in_path "fast-splash" && fast-splash
+	in_path "lastsplash" && lastsplash
 fi
 true

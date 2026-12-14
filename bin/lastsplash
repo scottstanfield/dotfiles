@@ -1,0 +1,388 @@
+#!/bin/bash
+# lastsplash — login splash for macOS and Linux (Debian, Ubuntu/EC2, Raspberry Pi).
+#
+#  · IP         192.168.1.223 wifi · 10.0.0.5 wired     (bold = carries internet traffic)
+#  · Kernel     Darwin 27.2.0 arm64
+#  · OS         macOS 27.2
+#  · CPU        Apple M3 Pro · 5P+6E cores
+#  · RAM        ▪▪▪▪▪▪▪▫▫▫ 71%  13G of 18G · 5.3G free
+#  · Disk       ▪▪▫▫▫▫▫▫▫▫ 22%  222G of 995G · 773G free
+#  · Load       2.90 2.77 2.78 · 26% of 11 cores · steady
+#  · Uptime     40d 1h 13m
+#  ○ Hostname   myhost
+#
+# Built for speed: one file, no sourcing, no subshells for formatting, all
+# arithmetic in bash. External commands: macOS sysctl, vm_stat, df, ifconfig,
+# route (+ date on bash < 4.2); Linux df, ip. Everything else is /proc, /sys and
+# shell builtins. Works on macOS's stock bash 3.2.
+#
+#   -n   no colour        -c   force colour (default: only on a terminal)
+#   -u   skip the pending-updates check (macOS: softwareupdate's cache, 1 fork;
+#        Ubuntu: update-notifier's cached summary)
+#   -d   demo: print the splash for a set of made-up machines, to see every
+#        variation (colours, link types, update flags, load trends)
+#
+# Bars show "used": fuller = worse. Colour only from 75% (yellow) / 90% (red).
+# The one "good news" colour: a wired link faster than 1G is shown in green.
+
+color=auto updates=1 demo=0
+while getopts "ncudh" o; do
+  case $o in
+    n) color=never ;; c) color=always ;; u) updates=0 ;; d) demo=1 ;;
+    h) sed -n '2,/^$/{/^$/!p;}' "$0"; exit 0 ;;
+    *) exit 2 ;;
+  esac
+done
+
+if [[ $color == always || ( $color == auto && -t 1 && -z ${NO_COLOR:-} ) ]]; then
+  e=$'\033['
+  r="${e}0m" bold="${e}1m" faint="${e}2m" red="${e}31m" green="${e}32m" yellow="${e}33m" magenta="${e}35m"
+else
+  r="" bold="" faint="" red="" green="" yellow="" magenta=""
+fi
+WARN=75 CRIT=90 WIDTH=10 sep=" · "
+DISK_DIV=1000000000          # decimal GB, as Finder and df -H count disks
+RAM_DIV=1073741824           # binary GB, as the OS reports memory
+
+# ── helpers: each sets a global instead of printing, so no subshell is needed ──
+
+# sgr PCT -> $SGR : colour for a used-percentage ("" when normal)
+sgr() {
+  if   (( $1 >= CRIT )); then SGR="$bold$red"
+  elif (( $1 >= WARN )); then SGR="$yellow"
+  else SGR=""; fi
+}
+
+# bar PCT -> $BAR : "▪▪▪▪▫▫▫▫▫▫"  (filled squares take the warning colour, empty ones are dim)
+bar() {
+  local p=$1 n i full="" empty=""
+  (( p < 0 )) && p=0; (( p > 100 )) && p=100
+  n=$(( (WIDTH * p + 50) / 100 )); (( p > 0 && n == 0 )) && n=1
+  for (( i = 0; i < WIDTH; i++ )); do (( i < n )) && full+="▪" || empty+="▫"; done
+  sgr "$p"; BAR="${SGR}${full}${r}${faint}${empty}${r}"
+}
+
+# gb BYTES DIVISOR -> $GB : "8.3G" below 10G, "13G" above
+gb() {
+  local t=$(( ($1 * 10 + $2 / 2) / $2 ))
+  if (( t >= 100 )); then GB="$(( ($1 + $2 / 2) / $2 ))G"; else GB="$(( t / 10 )).$(( t % 10 ))G"; fi
+}
+
+# hundredths 2.95 -> $H : 295
+hundredths() {
+  local w=${1%%.*} f=${1#*.}; [[ $1 == *.* ]] || f=0
+  f=${f}00; H=$(( 10#${w:-0} * 100 + 10#${f:0:2} ))
+}
+
+# reset: clear every value render() reads
+reset() {
+  host=${HOSTNAME%%.*}
+  ip="" kernel="" os="" cpu="" cpu_extra="" flags=""
+  cores=1 mem_total=0 mem_used=0 dk_size="" dk_avail="" up=0 l1=0 l5=0 l15=0
+  defif="" ifc="" addr="" kind="" kc="" ip_first="" ip_rest=""
+}
+
+# ── network (macOS): one add_if per interface, then ip_done ──
+# Lists the IPv4 of every en* interface plus the default-route one (e.g. a VPN
+# utun). The default-route address ($defif) goes first, in bold.
+add_if() {
+  [[ -n $addr && ( $ifc == en* || $ifc == "$defif" ) ]] || return 0
+  [[ $ifc == utun* || $ifc == ipsec* ]] && kind=vpn
+  if [[ $ifc == "$defif" ]]; then ip_first="${bold}${addr} ${kc}${kind}${r}"
+  else ip_rest+="${sep}${addr} ${kc:-$faint}${kind}${r}"; fi
+}
+ip_done() { ip="$ip_first$ip_rest"; [[ -z $ip_first ]] && ip=${ip_rest#"$sep"}; }
+
+# media_kind "media: autoselect (1000baseT <full-duplex>)" -> kind="wired 1G"
+# Ethernet reports a speed in its media line; wifi does not. Optical media
+# types (10GbaseSR, 1000baseLX, ...) are labelled fiber. Links faster than 1G
+# are a bonus, so they get green ($kc).
+media_kind() {
+  local m=$1 spd suf
+  if [[ $m == *\(* ]]; then m=${m#*\(}; else m=${m#*media: }; fi
+  m=${m%% *}; m=${m%\)}
+  spd=${m%%[bB]ase*}; suf=${m##*[bB]ase}; suf=${suf#-}
+  case $spd in
+    10) spd=10M ;; 100) spd=100M ;; 1000) spd=1G ;; 2500) spd=2.5G ;; 5000) spd=5G ;;
+  esac
+  [[ $spd == *G && $spd != 1G ]] && kc=$green
+  case $suf in
+    S[RX]*|L[RX]*|E[RX]*|ZR*|FX*) kind="fiber $spd" ;;
+    *)                            kind="wired $spd" ;;
+  esac
+}
+
+# ── OS-row extras ──
+tag_board()       { os+=" ${faint}· $1${r}"; }                    # Raspberry Pi model, EC2 type
+flag_mac_update() { flags+=" ${yellow}⚠ $1 available${r}"; }
+flag_updates() {  # TOTAL SECURITY
+  [[ -n $1 && $1 -gt 0 ]] || return 0
+  local word=updates; (( $1 == 1 )) && word=update
+  flags+=" ${yellow}⚠ $1 $word"; [[ -n $2 && $2 -gt 0 ]] && flags+=" (${red}$2 security${yellow})"
+  flags+="$r"
+}
+flag_reboot()     { flags+=" ${yellow}↻ reboot${r}"; }
+
+# ───────────────────────────── gather: macOS ─────────────────────────────
+gather_darwin() {
+  local line k v vol=/System/Volumes/Data; [[ -d $vol ]] || vol=/
+  local pagesize=16384 boot=0 pcores="" ecores="" osver="" krel="" brand="" name now
+  while IFS= read -r line; do
+    k=${line%%: *} v=${line#*: }
+    case $k in
+      kern.osproductversion)      osver=$v ;;
+      kern.osrelease)             krel=$v ;;
+      kern.boottime)              v=${v#*sec = }; boot=${v%%,*} ;;
+      hw.pagesize)                pagesize=$v ;;
+      hw.memsize)                 mem_total=$v ;;
+      hw.ncpu)                    cores=$v ;;
+      hw.perflevel0.logicalcpu)   pcores=$v ;;
+      hw.perflevel1.logicalcpu)   ecores=$v ;;
+      machdep.cpu.brand_string)   brand=$v ;;
+      vm.loadavg)                 read -r _ l1 l5 l15 _ <<< "$v" ;;
+    esac
+  done < <(sysctl kern.osproductversion kern.osrelease kern.boottime hw.pagesize hw.memsize hw.ncpu \
+             hw.perflevel0.logicalcpu hw.perflevel1.logicalcpu machdep.cpu.brand_string vm.loadavg 2>/dev/null)
+
+  kernel="Darwin $krel $HOSTTYPE"
+  case ${osver%%.*} in
+    26) name=" Tahoe" ;; 15) name=" Sequoia" ;; 14) name=" Sonoma" ;; 13) name=" Ventura" ;; *) name="" ;;
+  esac
+  os="macOS$name $osver"
+  brand=${brand//(R)/}; brand=${brand//(TM)/}; brand=${brand%% CPU @*}; brand=${brand%% @ *}
+  cpu=$brand
+  if [[ -n $pcores && -n $ecores ]]; then cpu_extra="${pcores}P+${ecores}E cores"; else cpu_extra="$cores cores"; fi
+
+  # RAM used = active + wired + compressor, as Activity Monitor counts it.
+  local act=0 wired=0 comp=0
+  while IFS=: read -r k v; do
+    v=${v//[ .]/}
+    case $k in
+      "Pages active")                 act=$v ;;
+      "Pages wired down")             wired=$v ;;
+      "Pages occupied by compressor") comp=$v ;;
+    esac
+  done < <(vm_stat)
+  mem_used=$(( (act + wired + comp) * pagesize ))
+
+  { read -r _; read -r _ dk_size _ dk_avail _; } < <(df -Pk "$vol" 2>/dev/null)
+
+  # Interface carrying internet traffic (the default route).
+  while read -r k v; do [[ $k == interface: ]] && defif=$v; done < <(route -n get 1.1.1.1 2>/dev/null)
+  while IFS= read -r line; do
+    case $line in
+      [a-z]*)           add_if; ifc=${line%%:*} addr="" kind=wifi kc="" ;;
+      *"inet "*)        [[ -z $addr ]] && { v=${line#*inet }; addr=${v%% *}; } ;;
+      *media:*[bB]ase*) media_kind "$line" ;;
+    esac
+  done < <(ifconfig 2>/dev/null)
+  add_if; ip_done
+
+  if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 2) )); then
+    printf -v now '%(%s)T' -1
+  else
+    now=$(date +%s)
+  fi
+  (( boot > 0 )) && up=$(( now - boot ))
+
+  if (( updates )); then
+    # softwareupdate's cache: what macOS last found, no network.
+    while IFS= read -r line; do
+      [[ $line == *'"Display Name" = '*macOS* ]] || continue
+      v=${line##* }; v=${v//[\";]/}
+      flag_mac_update "$v"; break
+    done < <(defaults read /Library/Preferences/com.apple.SoftwareUpdate RecommendedUpdates 2>/dev/null)
+  fi
+}
+
+# ───────────────────────────── gather: Linux ─────────────────────────────
+gather_linux() {
+  local k v krel board="" vendor n sec a what rg i
+  read -r krel < /proc/sys/kernel/osrelease
+  kernel="Linux $krel $HOSTTYPE"
+
+  os=Linux
+  if [[ -r /etc/os-release ]]; then
+    while IFS== read -r k v; do
+      [[ $k == PRETTY_NAME ]] && { v=${v#\"}; os=${v%\"}; break; }
+    done < /etc/os-release
+  fi
+  os=${os/GNU\/Linux /}                       # "Debian GNU/Linux 12" -> "Debian 12"
+
+  # Board / platform: Raspberry Pi model, or EC2 instance type.
+  if [[ -r /proc/device-tree/model ]]; then
+    IFS= read -r -d '' board < /proc/device-tree/model
+    board=${board% Rev *}
+  fi
+  if [[ -z $board && -r /sys/class/dmi/id/sys_vendor ]]; then
+    read -r vendor < /sys/class/dmi/id/sys_vendor
+    if [[ $vendor == Amazon* ]]; then
+      board=EC2
+      [[ -r /sys/class/dmi/id/product_name ]] && { read -r v < /sys/class/dmi/id/product_name; board+=" $v"; }
+    fi
+  fi
+  [[ -n $board ]] && tag_board "$board"
+
+  # Ubuntu keeps a cached update summary; Debian/Pi have no cheap equivalent.
+  if (( updates )) && [[ -r /var/lib/update-notifier/updates-available ]]; then
+    n="" sec=""
+    while read -r a what; do
+      [[ $a == [0-9]* ]] || continue
+      case $what in
+        *"can be applied"*) n=$a ;;
+        *security*)         sec=$a ;;
+      esac
+    done < /var/lib/update-notifier/updates-available
+    flag_updates "$n" "$sec"
+  fi
+  [[ -e /var/run/reboot-required ]] && flag_reboot
+
+  # Cores: /sys/devices/system/cpu/online is "0-3" or "0-3,8-11".
+  if [[ -r /sys/devices/system/cpu/online ]]; then
+    read -r v < /sys/devices/system/cpu/online
+    local ranges; cores=0; IFS=, read -ra ranges <<< "$v"
+    for rg in "${ranges[@]}"; do cores=$(( cores + ${rg#*-} - ${rg%-*} + 1 )); done
+  fi
+  while IFS=: read -r k v; do
+    [[ $k == "model name"* ]] && { cpu=${v# }; break; }
+  done < /proc/cpuinfo
+  cpu=${cpu//(R)/}; cpu=${cpu//(TM)/}; cpu=${cpu%% CPU @*}; cpu=${cpu%% @ *}
+  [[ -z $cpu ]] && cpu=$HOSTTYPE              # ARM: no "model name" in /proc/cpuinfo
+  cpu_extra="$cores cores"
+  if [[ -r /sys/class/thermal/thermal_zone0/temp ]]; then
+    read -r v < /sys/class/thermal/thermal_zone0/temp
+    [[ $v == [0-9]* ]] && cpu_extra+="${sep}$(( (v + 500) / 1000 ))°C"
+  fi
+
+  local kb_total=0 kb_avail=""
+  while read -r k v _; do
+    case $k in
+      MemTotal:)     kb_total=$v ;;
+      MemAvailable:) kb_avail=$v; break ;;
+    esac
+  done < /proc/meminfo
+  mem_total=$(( kb_total * 1024 )); mem_used=$(( (kb_total - ${kb_avail:-0}) * 1024 ))
+
+  { read -r _; read -r _ dk_size _ dk_avail _; } < <(df -Pk / 2>/dev/null)
+
+  read -r l1 l5 l15 _ < /proc/loadavg
+  read -r v _ < /proc/uptime; up=${v%%.*}
+
+  # Source address of the default route.
+  local w; read -ra w < <(ip -4 route get 1.1.1.1 2>/dev/null)
+  for (( i = 0; i < ${#w[@]}; i++ )); do [[ ${w[i]} == src ]] && ip=${w[i+1]}; done
+  [[ -z $ip ]] && read -r ip _ < <(hostname -I 2>/dev/null)
+}
+
+# ───────────────────────────── render ─────────────────────────────
+TREND=10          # % of cores 1m must differ from 15m to count as rising / easing
+render() {
+  local p ram disk="" size avail used
+  p=0; (( mem_total > 0 )) && p=$(( (mem_used * 100 + mem_total / 2) / mem_total ))
+  bar "$p"; ram="$BAR ${p}%  "
+  gb "$mem_used" $RAM_DIV;                      ram+="$GB of "
+  gb "$mem_total" $RAM_DIV;                     ram+="$GB$sep"
+  gb "$(( mem_total - mem_used ))" $RAM_DIV;    ram+="$GB free"
+
+  if [[ -n ${dk_size:-} && $dk_size -gt 0 ]]; then
+    size=$(( dk_size * 1024 )); avail=$(( dk_avail * 1024 )); used=$(( size - avail ))
+    p=$(( (used * 100 + size / 2) / size ))
+    bar "$p"; disk="$BAR ${p}%  "
+    gb "$used" $DISK_DIV;   disk+="$GB of "
+    gb "$size" $DISK_DIV;   disk+="$GB$sep"
+    gb "$avail" $DISK_DIV;  disk+="$GB free"
+  fi
+
+  # The usual 1m 5m 15m numbers, then 1m as a share of cores; both 1m figures
+  # are coloured past the warn/critical thresholds. Trend = 1m against 15m,
+  # with a dead zone of TREND points so small wobbles read as steady.
+  local p1 p15 load trend
+  (( cores > 0 )) || cores=1
+  hundredths "$l1";  p1=$(( (H + cores / 2) / cores ))
+  hundredths "$l15"; p15=$(( (H + cores / 2) / cores ))
+  sgr "$p1"; load="${SGR}${l1}${r} $l5 $l15${sep}${SGR}${p1}%${r} of $cores cores${sep}"
+  if   (( p1 - p15 > TREND )); then trend="↗ rising"
+  elif (( p15 - p1 > TREND )); then trend="↘ easing"
+  else trend="${faint}steady${r}"; fi
+
+  local d=$(( up / 86400 )) h=$(( up % 86400 / 3600 )) m=$(( up % 3600 / 60 ))
+  local uptime="${h}h ${m}m"; (( d > 0 )) && uptime="${d}d $uptime"
+
+  local h1="$r$bold$green" h2="$r$bold$yellow" h3="$r$bold$magenta"
+  printf '\n'
+  printf '%s · IP         %s%s\n'  "$h2" "$r" "${ip:-none}"
+  printf '%s · Kernel     %s%s\n'  "$h2" "$r" "$kernel"
+  printf '%s · OS         %s%s\n'  "$h2" "$r" "$os$flags"
+  printf '%s · CPU        %s%s\n'  "$h2" "$r" "$cpu$sep$cpu_extra"
+  printf '%s · RAM        %s%s\n'  "$h2" "$r" "$ram"
+  [[ -n $disk ]] && printf '%s · Disk       %s%s\n' "$h2" "$r" "$disk"
+  printf '%s · Load       %s%s\n'  "$h2" "$r" "$load$trend"
+  printf '%s · Uptime     %s%s\n'  "$h2" "$r" "$uptime"
+  printf '%s ○ Hostname   %s%s%s\n\n' "$h1" "$h3" "$host" "$r"
+}
+
+# ───────────────────────────── demo (-d) ─────────────────────────────
+# Made-up machines, run through the same helpers and render() as real data.
+demo() {
+  scene()  { reset; printf '%s── %s ──%s\n' "$bold" "$1" "$r"; }
+  d_if()   { ifc=$1 addr=$2 kind=wifi kc=""; [[ -n ${3:-} ]] && media_kind "media: autoselect ($3 <full-duplex>)"; add_if; }
+  d_ram()  { mem_total=$(( $2 * RAM_DIV )); mem_used=$(( mem_total / 100 * $1 )); }             # PCT TOTAL_GB
+  d_disk() { dk_size=$(( $2 * DISK_DIV / 1024 )); dk_avail=$(( dk_size / 100 * (100 - $1) )); } # PCT TOTAL_GB
+  d_load() { l1=$1 l5=$2 l15=$3; }
+  d_up()   { up=$(( $1 * 86400 + $2 * 3600 + $3 * 60 )); }                                      # DAYS HOURS MINS
+  d_m3()   { kernel="Darwin 27.2.0 arm64" os="macOS 27.2" cpu="Apple M3 Pro" cpu_extra="5P+6E cores" cores=11; }
+
+  scene "MacBook on wifi only, everything normal"
+  host=mbp; d_m3; defif=en0; d_if en0 192.168.1.223; ip_done
+  d_ram 45 18; d_disk 22 995; d_load 1.20 1.31 1.25; d_up 0 3 12; render
+
+  scene "Wired 1G carries traffic (bold), update pending, RAM warning, load rising"
+  host=mbp; d_m3; defif=en8; d_if en0 192.168.1.223; d_if en8 192.168.1.195 1000baseT; ip_done
+  flag_mac_update 27.2.1
+  d_ram 80 18; d_disk 22 995; d_load 6.80 4.00 2.10; d_up 40 1 13; render
+
+  scene "Wifi carries traffic even though a slow 100M wired link is up; a load spike that has passed"
+  host=mbp; d_m3; defif=en0; d_if en0 192.168.1.223; d_if en9 172.27.149.178 100baseTX; ip_done
+  d_ram 62 18; d_disk 76 995; d_load 3.00 9.00 3.20; d_up 2 0 5; render
+
+  scene "Mac Studio on a 10G link (green), disk critical, load critical but easing"
+  host=studio; kernel="Darwin 27.2.0 arm64" os="macOS 27.2" cpu="Apple M2 Ultra" cpu_extra="16P+8E cores" cores=24
+  defif=en0; d_if en0 10.0.0.20 10Gbase-T; d_if en1 10.0.0.87; ip_done
+  d_ram 58 128; d_disk 93 2000; d_load 23.50 27.00 31.00; d_up 112 7 40; render
+
+  scene "VPN carries traffic, 2.5G wired also up, RAM critical"
+  host=mbp; d_m3; defif=utun4; d_if en0 192.168.1.223; d_if en8 192.168.1.195 2500Base-T; d_if utun4 10.255.14.93; ip_done
+  d_ram 94 18; d_disk 50 995; d_load 8.60 8.40 8.10; d_up 5 22 9; render
+
+  scene "Intel Mac on 10G fibre, older macOS with a name"
+  host=imac; kernel="Darwin 23.6.0 x86_64" os="macOS Sonoma 14.7.1" cpu="Intel Core i9-10910" cpu_extra="20 cores" cores=20
+  defif=en5; d_if en5 10.0.0.31 10GbaseSR; ip_done
+  flag_mac_update 14.8
+  d_ram 33 64; d_disk 88 1000; d_load 0.90 1.10 1.00; d_up 9 4 0; render
+
+  scene "Ubuntu on EC2: updates with security fixes, reboot needed, overloaded"
+  host=ip-172-31-14-7; kernel="Linux 6.8.0-1021-aws x86_64" os="Ubuntu 24.04.5 LTS"; tag_board "EC2 t3.medium"
+  flag_updates 12 3; flag_reboot
+  cpu="Intel Xeon Platinum 8259CL" cpu_extra="2 cores" cores=2 ip=172.31.14.7
+  d_ram 85 4; d_disk 78 30; d_load 3.10 2.40 1.20; d_up 61 2 44; render
+
+  scene "Raspberry Pi: board name, CPU temperature, up less than a day, one update"
+  host=pi4; kernel="Linux 6.6.51+rpt-rpi-v8 aarch64" os="Debian 12 (bookworm)"; tag_board "Raspberry Pi 4 Model B"
+  flag_updates 1 0
+  cpu=aarch64 cpu_extra="4 cores${sep}52°C" cores=4 ip=192.168.1.50
+  d_ram 31 8; d_disk 41 64; d_load 0.08 0.03 0.01; d_up 0 5 2; render
+
+  scene "No network, no disk reading"
+  host=debian; kernel="Linux 6.1.0-28-amd64 x86_64" os="Debian 12 (bookworm)"
+  cpu="AMD Ryzen 5 5600G" cpu_extra="12 cores" cores=12
+  d_ram 12 32; d_load 0.00 0.00 0.00; d_up 0 0 4; render
+}
+
+# ───────────────────────────── main ─────────────────────────────
+if (( demo )); then
+  demo
+else
+  reset
+  if [[ $OSTYPE == darwin* ]]; then gather_darwin; else gather_linux; fi
+  render
+fi
