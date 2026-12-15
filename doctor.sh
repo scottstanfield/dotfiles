@@ -72,6 +72,56 @@ for pkg in "$DOTFILES_DIR"/zsh/*; do
     check_link "$HOME/.$name" "zsh/$name"
 done
 
+
+section "Generated zsh init caches"
+# ./install.sh deletes these; ~/.zprofile regenerates them on the next *login*
+# shell. Missing ones usually mean ~/.zprofile is not our symlink (something
+# overwrote it), so no login shell ever rebuilt them -- the tell is a $PATH
+# with only mise shims and no brew/gnubin dirs.
+zsh_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+cache_missing=0
+
+# check_cache <basename> <generator_binary>
+# Only expect a cache when the binary that generates it is actually installed.
+check_cache() {
+    local name="$1" gen="$2"
+    local f="$zsh_cache_dir/$name.zsh"
+    if [[ -s $f ]]; then
+        ok "$name.zsh"
+    elif [[ -z $gen || ! -x $gen ]]; then
+        note "$name.zsh absent ($(basename "${gen:-generator}") not installed, nothing to cache)"
+    elif [[ -e $f ]]; then
+        fail "$name.zsh is empty"
+        cache_missing=1
+    else
+        fail "$name.zsh missing"
+        cache_missing=1
+    fi
+}
+
+if [[ $OSTYPE != darwin* ]]; then
+    note "~/.zprofile returns early off macOS; no caches generated here"
+elif [[ ! -d $zsh_cache_dir ]]; then
+    fail "$zsh_cache_dir missing entirely — ~/.zprofile has never run"
+    cache_missing=1
+else
+    ok "$zsh_cache_dir"
+    [[ $(uname -m) == arm64 ]] \
+        && brew_prefix=/opt/homebrew || brew_prefix=/usr/local
+    check_cache brew-shellenv  "$brew_prefix/bin/brew"
+    check_cache mise-activate  "$HOME/.local/bin/mise"
+    check_cache fzf-init       "$XDG_DATA_HOME/mise/shims/fzf"
+    check_cache zoxide-init    "$XDG_DATA_HOME/mise/shims/zoxide"
+    check_cache comb-init      "$(command -v comb || true)"
+fi
+
+if (( cache_missing )); then
+    if [[ ! -L "$HOME/.zprofile" ]]; then
+        note "fix: rm ~/.zprofile && ./install.sh  (it is not our symlink, so nothing regenerates the caches)"
+    else
+        note "fix: start a new login shell (zsh -l) to regenerate"
+    fi
+fi
 section "Machine-local templates (real files, not symlinks)"
 check_file "$HOME/.zshrc.local"
 check_file "$HOME/.gitconfig.local"
@@ -101,7 +151,9 @@ fi
 tool_to_bin() {
     case "$1" in
         difftastic)            printf 'difft\n' ;;
+        neovim)                printf 'nvim\n' ;;
         github:zyedidia/micro) printf 'micro\n' ;;
+        github:NavistAu/beachcomber) printf 'comb\n' ;;
         *)                      printf '%s\n' "$1" ;;
     esac
 }

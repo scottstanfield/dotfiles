@@ -80,7 +80,26 @@ colors_reset_counts() { WARNINGS=0; ERRORS=0; }
 # Logging helpers
 # ---------------------------------------------------------------------------
 
-section() { printf '\n%s%s%s' "$BOLD" "$BLUE"   "$*" "$RESET"; }
+# Debug aid: with DOTFILES_PAUSE=1 in the environment, every section() waits
+# for Enter. Lets you step through a run to find which step clears the screen
+# or otherwise misbehaves. Reads from /dev/tty, not stdin, so it still works
+# when the script's stdin is redirected or consumed by a child process.
+_section_pause() {
+    [[ ${DOTFILES_PAUSE:-} == 1 ]] || return 0
+    # No usable controlling terminal (piped, cron, CI): skip silently rather
+    # than erroring or blocking.
+    { : > /dev/tty; } 2>/dev/null || return 0
+    printf '    %s-- press Enter to continue (step: %s) --%s' "$DIM" "$*" "$RESET" > /dev/tty
+    read -r _ < /dev/tty || true
+}
+
+# Note the four %s for four arguments: printf reruns its format string for
+# any leftover args, so a missing one makes $RESET start a second pass and
+# emit the trailing newline again -- a blank line after every heading.
+section() {
+    printf '%s%s%s%s\n' "$BOLD" "$BLUE" "$*" "$RESET"
+    _section_pause "$*"
+}
 ok()      { printf '  %s✓%s %s\n' "$GREEN"  "$RESET" "$*"; }
 warn()    { printf '  %s!%s %s\n' "$YELLOW" "$RESET" "$*"; WARNINGS=$((WARNINGS+1)); }
 fail()    { printf '  %s✗%s %s\n' "$RED"    "$RESET" "$*"; ERRORS=$((ERRORS+1)); }

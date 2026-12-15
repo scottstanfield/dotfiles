@@ -25,6 +25,13 @@ cd "$DOTFILES_DIR"
 
 in_path git || die "git is required"
 
+# PATH as it was before mise_setup prepends ~/.local/bin and the mise shims.
+# zsh_cache_rebuild restores this for its login shell: `mise activate zsh`
+# omits the __MISE_ACTIVATE_DIR and `export PATH="$HOME/.local/bin:$PATH"`
+# lines when it finds itself already on PATH, which would bake a cache that
+# never puts ~/.local/bin on PATH in a real login shell.
+ORIG_PATH="$PATH"
+
 : "${XDG_DATA_HOME:=$HOME/.local/share}"
 : "${XDG_CONFIG_HOME:=$HOME/.config}"
 section "Creating ${XDG_DATA_HOME} and ${XDG_CONFIG_HOME}"
@@ -51,7 +58,7 @@ mylink() {
         if [[ -L $dst ]]; then
             rm "$dst"
         elif [[ -e $dst ]]; then
-            note "$dst exists (not a symlink), skipping"
+            warn "$dst exists but is not a symlink, skipping (rm it and re-run to restore the link)"
             continue
         fi
         ln -s "$src" "$dst"
@@ -152,8 +159,12 @@ mise_setup() {
         ok "linked essential -> $essential_src"
     fi
 
+    # MISE_TERMINAL_PROGRESS=0 disables mise's progress-bar TUI, which redraws
+    # in place and repaints the screen from the top while installing ~17 tools.
+    # Scoped to this command rather than exported: the summary lines still print,
+    # and nothing leaks into the rest of the script or the user's shell.
     section "Running mise up..."
-    mise up
+    MISE_TERMINAL_PROGRESS=0 mise up
 }
 
 
@@ -200,12 +211,19 @@ neovim_setup() {
     if in_path nvim; then
         note "Installing vim plugins..."
 
-        rm -rf $XDG_DATA_HOME/nvim/site
+        # Refresh vim-plug itself, but do NOT `rm -rf .../nvim/site`: that
+        # directory also holds site/parser, the compiled treesitter parsers.
+        # Wiping it threw away every parser on each run and forced a full
+        # recompile. Only the autoload script needs replacing.
         curl -SsfLo $XDG_DATA_HOME/nvim/site/autoload/plug.vim --create-dirs \
             https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
 
-        nvim --headless +PlugInstall  +qa
-        nvim --headless +TSUpdate +qa
+        nvim --headless +PlugInstall +qa
+
+        # No +TSUpdate here. It was a no-op: parser installation is async, so
+        # `+qa` quit before any compile started (measurably: it returned in
+        # ~0.1s and installed nothing). Parsers are now installed by init.vim
+        # on VimEnter, in the background, and only when missing.
     else
         warn "nvim not found; skipping neovim plugin install. Re-run ./install.sh after installing nvim."
     fi
@@ -220,15 +238,81 @@ zsh_setup() {
     fi
 }
 
-# .zprofile rebuilds these on the next login shell. Only our own init
-# caches: the rest of ~/.cache belongs to other tools.
-zsh_cache_reset() {
-    section "Clearing cached zsh init scripts"
+# Clear our own generated zsh init caches and rebuild them immediately.
+# Only our caches: the rest of ~/.cache belongs to other tools.
+#
+# ~/.zprofile is what generates these, and it runs only in a *login* shell,
+# so `zsh -lc true` is enough -- that sources .zshenv/.zprofile/.zlogin but
+# not .zshrc (non-interactive), which is exactly the half we need. PATH here
+# already carries ~/.local/bin and the mise shims (exported by mise_setup),
+# so .zprofile can find mise/fzf/zoxide/comb.
+#
+# We rebuild rather than leave it to the user's next terminal because a
+# clobbered (non-symlink) ~/.zprofile regenerates nothing, and the symptom --
+# a PATH holding only mise shims, no brew or GNU gnubin dirs -- is a long way
+# from the cause. Doing it here turns that into an error at install time.
+zsh_cache_rebuild() {
+    section "Rebuilding cached zsh init scripts"
     local dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh" name
+
+    # Bail out before deleting anything: if we cannot regenerate, stale caches
+    # still beat no caches at all.
+    if [[ $OSTYPE != darwin* ]]; then
+        note "~/.zprofile generates these on macOS only; nothing to do here"
+        return
+    fi
+    if ! in_path zsh; then
+        warn "zsh not found; caches will regenerate on your next login shell"
+        return
+    fi
+    if [[ ! -L $HOME/.zprofile ]]; then
+        warn "~/.zprofile is not our symlink; nothing will generate the zsh caches"
+        note "fix: rm ~/.zprofile && ./install.sh"
+        return
+    fi
+
     for name in brew-shellenv mise-activate fzf-init zoxide-init comb-init; do
         rm -f "$dir/$name.zsh"
     done
-    note "open a new login shell to regenerate them"
+
+    # A login shell that does nothing but run ~/.zprofile for its side effects.
+    #
+    # MISE_SHELL et al. must be cleared first. install.sh is normally run from
+    # a shell that already has mise activated, and `mise activate zsh` checks
+    # those vars: when they are set it emits a *re-activation* script -- one
+    # that tears down the existing hooks and omits __MISE_ACTIVATE_DIR and the
+    # ~/.local/bin PATH prepend. Caching that leaves mise half-wired in every
+    # future shell. Clearing them makes mise emit the first-activation form.
+    # PATH is reset to ORIG_PATH for the same reason (see its definition up top):
+    # with ~/.local/bin already on PATH, mise drops the two lines that put it
+    # there, and the cache would never establish it in a real login shell.
+    env -u MISE_SHELL -u __MISE_DIFF -u __MISE_SESSION -u __MISE_ORIG_PATH \
+        -u __MISE_ACTIVATE_DIR -u __MISE_ZSH_PRECMD_RUN -u __MISE_ZSH_CHPWD_RAN \
+        PATH="$ORIG_PATH" \
+        zsh -lc true || warn "login shell exited non-zero while regenerating caches"
+
+    # Expect a cache only where its generator is actually installed.
+    local arch brew_prefix gen f
+    arch=$(uname -m)
+    [[ $arch == arm64 ]] && brew_prefix=/opt/homebrew || brew_prefix=/usr/local
+    for name in \
+        "brew-shellenv:$brew_prefix/bin/brew" \
+        "mise-activate:$HOME/.local/bin/mise" \
+        "fzf-init:$XDG_DATA_HOME/mise/shims/fzf" \
+        "zoxide-init:$XDG_DATA_HOME/mise/shims/zoxide" \
+        "comb-init:$(command -v comb || true)"
+    do
+        gen="${name#*:}"
+        name="${name%%:*}"
+        f="$dir/$name.zsh"
+        if [[ -s $f ]]; then
+            ok "$name.zsh"
+        elif [[ -z $gen || ! -x $gen ]]; then
+            note "$name.zsh skipped (generator not installed)"
+        else
+            warn "$name.zsh was not generated"
+        fi
+    done
 }
 
 mise_audit() {
@@ -244,9 +328,9 @@ mise_audit() {
 mise_setup   || warn "mise: install issues"
 tmux_setup   || warn "test_fail: failed"
 brew_setup   || warn "brew: install issues"
-neovim_setup || warn "neovim: install issues"
 zsh_setup    || warn "zsh: plugin setup issues"
-zsh_cache_reset
+neovim_setup || warn "neovim: install issues"
+zsh_cache_rebuild
 mise_audit
 
 

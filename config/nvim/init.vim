@@ -227,11 +227,31 @@ end
 -- nvim-treesitter (main branch, rewritten API: no more nvim-treesitter.configs)
 local ts = safe_require('nvim-treesitter')
 if ts then
+  -- Parsers this config actually uses. c/cpp dropped: nothing here edits them,
+  -- and they were two of the slower compiles.
   local ts_parsers = {
-    "vim","lua","bash","python","c","cpp",
+    "vim","lua","bash","python",
     "json","yaml","regex","markdown","markdown_inline"
   }
-  ts.install(ts_parsers)
+
+  -- Install only what is genuinely missing, and only once the UI is up.
+  -- ts.install() compiles with cc, so calling it at startup put that work in
+  -- front of the first paint on any machine with a cold parser dir. Deferring
+  -- to VimEnter keeps startup unblocked; install() is itself async, so the
+  -- compile then proceeds in the background while the editor is usable.
+  vim.api.nvim_create_autocmd('VimEnter', {
+    once = true,
+    callback = function()
+      local installed = {}
+      for _, lang in ipairs(require('nvim-treesitter.config').get_installed('parsers')) do
+        installed[lang] = true
+      end
+      local missing = vim.tbl_filter(function(lang) return not installed[lang] end, ts_parsers)
+      if #missing > 0 then
+        ts.install(missing)
+      end
+    end,
+  })
 
   -- highlight everything except markdown (same as before); folds + indent per filetype
   local ts_no_highlight = { markdown = true }
