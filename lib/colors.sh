@@ -59,6 +59,60 @@ _colors_init() {
 }
 
 # ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+
+# log_init <script_path> [args...]
+# Tee this script's whole run to /tmp/dotfiles.<script name>, overwriting the
+# previous log. Call it right after sourcing this file, before colors_init:
+#
+#     source "$(dirname "$0")/lib/colors.sh"
+#     log_init "${BASH_SOURCE[0]}" "$@"
+#     colors_init "$@"
+#
+# It works by re-running the script once with its output piped through tee,
+# then exiting with the original script's status. A pipeline waits for tee, so
+# the log is complete before we exit -- unlike `exec > >(tee ...)`, which can
+# race the writer. The DOTFILES_LOG_ACTIVE guard stops the child from looping.
+log_init() {
+    [[ -n ${DOTFILES_LOG_ACTIVE:-} ]] && return 0
+
+    local script="$1"; shift
+    # Resolve to an absolute path: callers cd around, and the child must be
+    # launchable regardless of where it ends up.
+    script="$(cd "$(dirname "$script")" && pwd)/$(basename "$script")"
+
+    local name log rc
+    name=$(basename "$script"); name=${name%.sh}
+    log="/tmp/dotfiles.$name"
+
+    export DOTFILES_LOG_ACTIVE=1
+    # Piping makes stdout a non-tty, which would turn colors off for the
+    # terminal too. Force them back on when we ourselves are on a terminal --
+    # but never over NO_COLOR, and --color=never still wins (the flag parse
+    # takes precedence over FORCE_COLOR inside _colors_init).
+    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+        export FORCE_COLOR=1
+    fi
+
+    # Don't let a failing run abort before the log is written.
+    set +e
+    "$script" "$@" 2>&1 | tee "$log.raw"
+    rc=${PIPESTATUS[0]}
+    set -e
+
+    # Strip ANSI so the log reads cleanly in an editor or pager. $(printf) for
+    # the ESC byte: BSD sed has no \x1b escape.
+    if sed -E "s/$(printf '\033')\[[0-9;]*[a-zA-Z]//g" "$log.raw" > "$log" 2>/dev/null; then
+        rm -f "$log.raw"
+    else
+        mv "$log.raw" "$log"
+    fi
+
+    exit "$rc"
+}
+
+# ---------------------------------------------------------------------------
 # Public init — call with your script's args
 # ---------------------------------------------------------------------------
 

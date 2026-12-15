@@ -18,6 +18,7 @@ in_path() { command -v "$1" &>/dev/null; }
 #fi
 
 source "$(dirname "$0")/lib/colors.sh"
+log_init "${BASH_SOURCE[0]}" "$@"
 colors_init "$@"
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

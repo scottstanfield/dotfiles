@@ -8,6 +8,7 @@ println() { printf '%s\n' "$*"; }
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 source "$(dirname "$0")/lib/colors.sh"
+log_init "${BASH_SOURCE[0]}" "$@"
 colors_init "$@"
 
 : "${XDG_CONFIG_HOME:=$HOME/.config}"

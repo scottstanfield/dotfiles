@@ -9,6 +9,7 @@ DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${XDG_DATA_HOME:=$HOME/.local/share}"
 
 source "$(dirname "$0")/lib/colors.sh"
+log_init "${BASH_SOURCE[0]}" "$@"
 colors_init "$@"
 
 # check_link <link_path> <expected_relative_target>
