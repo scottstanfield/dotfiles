@@ -640,3 +640,47 @@ fi
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 typeset -g POWERLEVEL9K_STATUS_ERROR=true
 typeset -g POWERLEVEL9K_PROMPT_CHAR_{OK,ERROR}_VIINS_CONTENT_EXPANSION='»'
+
+# ── Prompt gear shifter ──────────────────────────────────────────────────
+# Paddle through prompt verbosity on the fly, for narrow terminals.
+# Alt+= cycles; `gear` reports, `gear N` jumps. Needs Ghostty's
+# macos-option-as-alt, else left Option composes rather than sending Alt.
+# Gears: 1 full · 2 no git · 3 icon + prompt char only
+# No separate "hide right prompt" gear: STATUS_OK=false and the 3s timing
+# threshold already keep it empty after a fast, successful command, so such a
+# gear would be indistinguishable from gear 1 most of the time.
+# NOTE: the state var must NOT be named POWERLEVEL9K_*, or p10k's
+# _p9k_must_init signature sees it change and re-inits the whole prompt.
+typeset -gi _PROMPT_GEAR=1
+typeset -gra _PROMPT_GEAR_NAMES=(full no-git bare)
+
+function _prompt_gear_apply() {
+    local right git dir
+    case $_PROMPT_GEAR in
+        1) right=show; git=show; dir=show ;;
+        2) right=show; git=hide; dir=show ;;
+        3) right=hide; git=hide; dir=hide ;;
+    esac
+    p10k display \
+        '*/right'=$right \
+        '*/left/(vcs|comb_git)'=$git \
+        '*/left/dir'=$dir
+}
+
+# Wraps back to gear 1 so one key reaches every gear.
+function prompt-gear-cycle() {
+    _PROMPT_GEAR=$(( _PROMPT_GEAR % $#_PROMPT_GEAR_NAMES + 1 ))
+    _prompt_gear_apply
+}
+
+zle -N prompt-gear-cycle
+bindkey '\e=' prompt-gear-cycle
+
+# Report / set the gear from the command line: `gear`, `gear 3`
+function gear() {
+    if (( $# )); then
+        _PROMPT_GEAR=$1
+        _prompt_gear_apply
+    fi
+    print -r -- "gear $_PROMPT_GEAR/$#_PROMPT_GEAR_NAMES ($_PROMPT_GEAR_NAMES[$_PROMPT_GEAR])"
+}

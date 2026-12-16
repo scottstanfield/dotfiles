@@ -8,6 +8,9 @@ font-size = 20
 theme = dark:Selenized Black, light:Selenized Light
 macos-non-native-fullscreen = true
 macos-window-shadow = true
+# Left Option sends Alt (for zsh Alt+ bindings); right Option still composes
+# special characters (≠, –, é).
+macos-option-as-alt = left
 shell-integration-features = no-cursor,no-sudo,title
 # adjust-underline-thickness=8
 adjust-cursor-thickness=8
