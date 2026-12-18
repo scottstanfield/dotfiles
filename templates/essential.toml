@@ -24,7 +24,7 @@ uv = "latest"
 yq = "latest"
 zoxide = "latest"
 neovim = "nightly"
-"github:neovim/neovim" = "nightly"
+"github:neovim/neovim" = "latest"
 node = "lts"
 
 [settings]
