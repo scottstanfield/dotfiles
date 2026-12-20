@@ -101,9 +101,9 @@ check_cache() {
 }
 
 if [[ $OSTYPE != darwin* ]]; then
-    note "~/.zprofile returns early off macOS; no caches generated here"
+    note "\$HOME/.zprofile returns early off macOS; no caches generated here"
 elif [[ ! -d $zsh_cache_dir ]]; then
-    fail "$zsh_cache_dir missing entirely — ~/.zprofile has never run"
+    fail "$zsh_cache_dir missing entirely — \$HOME/.zprofile has never run"
     cache_missing=1
 else
     ok "$zsh_cache_dir"
@@ -140,7 +140,7 @@ else
     note "optional.toml not linked (run ./optional.sh to enable the dev pack)"
 fi
 if [[ -L "$XDG_CONFIG_HOME/mise/config.toml" ]]; then
-    fail "~/.config/mise/config.toml is a symlink — should be a real file (mise use -g writes here)"
+    fail "\$XDG_CONFIG_HOME/mise/config.toml is a symlink — should be a real file (mise use -g writes here)"
 elif [[ -e "$XDG_CONFIG_HOME/mise/config.toml" ]]; then
     ok "config.toml is a real file (experiment scratchpad)"
 else

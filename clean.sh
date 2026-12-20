@@ -24,7 +24,8 @@ myunlink() {
     abs_pkg=$(cd "$pkg" && pwd)
     for src in "$abs_pkg"/*; do
         [[ -e $src ]] || continue
-        local dst="$target/${dot}$(basename "$src")"
+        local dst
+        dst="$target/${dot}$(basename "$src")"
         if [[ -L $dst ]]; then
             rm "$dst"
             ok "  removed $dst"
@@ -56,7 +57,7 @@ rm -rf "$XDG_DATA_HOME/zsh"
 
 section "Removing mise optional pack"
 dst="$XDG_CONFIG_HOME/mise/conf.d/optional.toml"
-rm -f $dst
+rm -f "$dst"
 
 section "Removing stale pre-rename mise links"
 for old in baseline.toml extras.toml; do

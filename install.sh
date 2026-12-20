@@ -100,7 +100,8 @@ mylink() {
     mkdir -p "$target"
     for src in "$abs_pkg"/*; do
         [[ -e $src ]] || continue
-        local dst="$target/${dot}$(basename "$src")"
+        local dst
+        dst="$target/${dot}$(basename "$src")"
         if [[ -L $dst ]]; then
             rm "$dst"
         elif [[ -e $dst ]]; then
@@ -261,7 +262,7 @@ neovim_setup() {
         # directory also holds site/parser, the compiled treesitter parsers.
         # Wiping it threw away every parser on each run and forced a full
         # recompile. Only the autoload script needs replacing.
-        curl -SsfLo $XDG_DATA_HOME/nvim/site/autoload/plug.vim --create-dirs \
+        curl -SsfLo "$XDG_DATA_HOME/nvim/site/autoload/plug.vim" --create-dirs \
             https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
 
         nvim --headless +PlugInstall +qa
@@ -278,7 +279,7 @@ neovim_setup() {
 zsh_setup() {
     section "zsh plugins"
     if in_path zsh; then
-        zsh $DOTFILES_DIR/zsh.plugins.zsh
+        zsh "$DOTFILES_DIR/zsh.plugins.zsh"
     else
         warn "zsh not found"
     fi
@@ -304,7 +305,7 @@ zsh_cache_rebuild() {
     # Bail out before deleting anything: if we cannot regenerate, stale caches
     # still beat no caches at all.
     if [[ $OSTYPE != darwin* ]]; then
-        note "~/.zprofile generates these on macOS only; nothing to do here"
+        note "\$HOME/.zprofile generates these on macOS only; nothing to do here"
         return
     fi
     if ! in_path zsh; then
@@ -312,7 +313,7 @@ zsh_cache_rebuild() {
         return
     fi
     if [[ ! -L $HOME/.zprofile ]]; then
-        warn "~/.zprofile is not our symlink; nothing will generate the zsh caches"
+        warn "\$HOME/.zprofile is not our symlink; nothing will generate the zsh caches"
         note "fix: rm ~/.zprofile && ./install.sh"
         return
     fi
