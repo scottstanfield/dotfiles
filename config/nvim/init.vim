@@ -693,7 +693,19 @@ augroup markdown
 	autocmd filetype markdown set conceallevel=0
 	autocmd filetype markdown set cursorline
 	autocmd filetype markdown setlocal foldmethod=expr foldexpr=v:lua.vim.treesitter.foldexpr()
+	autocmd Filetype markdown nnoremap <buffer> <leader>td :call <SID>DayStamp()<CR>
 augroup END
+
+" Day heading for ~/daily-log.md: an H1 whose text starts with an ISO date, then a
+" '> ' line for the hours. The weekly-worklog skill finds days by matching
+" '^# \d{4}-\d{2}-\d{2}', so the date must lead and must not be reformatted.
+function! s:DayStamp() abort
+	let l:here = line('.')
+	call append(l:here - 1, [strftime('# %Y-%m-%d (%A)'), '> ', ''])
+	call cursor(l:here + 1, 1)
+	startinsert!
+endfunction
+command! Today call <SID>DayStamp()
 
 let g:toggle_conceal = 0
 function! ToggleConceal()
