@@ -12,6 +12,13 @@ println() { printf '%s\n' "$*"; }
 die()     { printf '%s\n' "$*" >&2; exit 1; }
 in_path() { command -v "$1" &>/dev/null; }
 
+# Refuse to run as root/sudo: it leaves root-owned dotfiles in $HOME that
+# break the user's own shell (seen on a colleague's machine: a root-owned
+# .zshrc from an earlier `sudo install.sh`).
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    die "Don't run install.sh with sudo / as root — it'll leave root-owned files in your home directory."
+fi
+
 # Require bash 4+
 #if (( BASH_VERSINFO[0] < 4 )); then
 #    die "bash 4+ required (you have ${BASH_VERSION}). Install with: brew install bash"
@@ -35,6 +42,44 @@ ORIG_PATH="$PATH"
 
 : "${XDG_DATA_HOME:=$HOME/.local/share}"
 : "${XDG_CONFIG_HOME:=$HOME/.config}"
+
+# check_writable_dir <path> <label>
+# The XDG spec requires an absolute path. Accept an existing writable dir,
+# or a missing one whose closest existing ancestor is writable (so mkdir -p
+# will succeed) and isn't secretly a file.
+check_writable_dir() {
+    local path="$1" label="$2"
+    [[ "$path" == /* ]] || die "$label is '$path' — it must be an absolute path"
+    local dir="$path"
+    while [[ ! -e "$dir" ]]; do
+        dir=$(dirname "$dir")
+    done
+    [[ -d "$dir" ]] || die "$label's ancestor '$dir' exists but is not a directory"
+    [[ -w "$dir" ]] || die "$label ('$path') is not writable — fix its permissions/ownership before running install.sh"
+}
+check_writable_dir "$XDG_DATA_HOME"   "\$XDG_DATA_HOME"
+check_writable_dir "$XDG_CONFIG_HOME" "\$XDG_CONFIG_HOME"
+
+# check_safe_target <path>
+# Guard the core zsh startup files install.sh links/writes to: if one
+# already exists it must be owned by us and writable, not a root-owned
+# leftover (e.g. from a previous `sudo install.sh`) or otherwise locked down.
+check_safe_target() {
+    local path="$1"
+    [[ -e "$path" || -L "$path" ]] || return 0
+    local owner
+    # GNU stat's -c and BSD/macOS stat's -f both take a format string, but
+    # each treats the other's flag as something else (GNU -f means "report
+    # on the filesystem", not "format") without erroring, so try GNU first:
+    # it fails cleanly on BSD stat, where the fallback then applies.
+    owner=$(stat -c '%u' "$path" 2>/dev/null) || owner=$(stat -f '%u' "$path" 2>/dev/null)
+    [[ "$owner" == "$(id -u)" ]] || die "$path is owned by uid ${owner:-?}, not you — fix ownership before running install.sh, e.g.: sudo chown $(id -un) \"$path\""
+    [[ -w "$path" ]] || die "$path exists but is not writable"
+}
+for f in .zshrc .zlogin .zshenv .zprofile; do
+    check_safe_target "$HOME/$f"
+done
+
 section "Creating ${XDG_DATA_HOME} and ${XDG_CONFIG_HOME}"
 mkdir -p "$XDG_CONFIG_HOME"
 mkdir -p "$XDG_DATA_HOME"
