@@ -60,7 +60,7 @@ HISTFILE="${XDG_STATE_HOME}/zsh/history"
 HISTSIZE=50000
 SAVEHIST=50000
 
-setopt hist_{'expire_dups_first','find_no_dups','ignore_space','ignore_all_dups','reduce_blanks','verify'}
+setopt hist_{'expire_dups_first','find_no_dups','ignore_space','ignore_dups','reduce_blanks','verify'}
 setopt {'extended','inc_append','share'}_history
 
 setopt NO_caseglob          # case-insensitive globbing
