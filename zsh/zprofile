@@ -1,19 +1,22 @@
 # Sourced once per login shell, before .zshrc.
 # Regenerate the cached `brew shellenv` output .zshrc sources on every shell,
 # so future brew versions/prefixes stay correct without hardcoding them.
+# Darwin-only: brew lives there, not on Linux. (The caching below this
+# block is OS-agnostic and must still run on Linux, so the guard is scoped
+# to just this block rather than returning out of the whole file.)
 
-[[ $OSTYPE == darwin* ]] || return
+if [[ $OSTYPE == darwin* ]]; then
+    [[ $CPUTYPE == arm64 ]] && BREW_PREFIX=/opt/homebrew || BREW_PREFIX=/usr/local
+    brew_bin="${BREW_PREFIX}/bin/brew"
+    brew_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/brew-shellenv.zsh"
 
-[[ $CPUTYPE == arm64 ]] && BREW_PREFIX=/opt/homebrew || BREW_PREFIX=/usr/local
-brew_bin="${BREW_PREFIX}/bin/brew"
-brew_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/brew-shellenv.zsh"
+    if [[ -x $brew_bin ]] && [[ ! -s $brew_cache || $brew_bin -nt $brew_cache ]]; then
+        mkdir -p "${brew_cache:h}"
+        "$brew_bin" shellenv > "$brew_cache"
+    fi
 
-if [[ -x $brew_bin ]] && [[ ! -s $brew_cache || $brew_bin -nt $brew_cache ]]; then
-    mkdir -p "${brew_cache:h}"
-    "$brew_bin" shellenv > "$brew_cache"
+    unset BREW_PREFIX brew_bin brew_cache
 fi
-
-unset BREW_PREFIX brew_bin brew_cache
 
 # Regenerate the cached `mise activate zsh` hook/function definitions.
 # Unlike brew shellenv, this script's tail unconditionally calls
